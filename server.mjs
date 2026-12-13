@@ -60,7 +60,7 @@ async function youtubeStreamUrl(id){
  const client=String(env.YTDLP_CLIENT||'web_safari')
  const args=['--no-playlist','--no-warnings','--no-progress','--js-runtimes','node']
  if(clients.has(client))args.push('--extractor-args','youtube:player_client='+client)
- args.push('--format','bestaudio[ext=m4a]/bestaudio','--get-url','https://www.youtube.com/watch?v='+id)
+ args.push('--format','bestaudio[ext=m4a]/bestaudio/best[ext=mp4]/best','--get-url','https://www.youtube.com/watch?v='+id)
  const raw=await runYtDlp(args,{timeout:22000,maxBytes:100000})
  const url=raw.trim().split(/\r?\n/)[0]
  let parsed
@@ -171,14 +171,14 @@ async function provider(id,q){
  const result=await curlJson(url,{headers,timeout:9500,maxBytes:2500000})
  indexAudio(id,result);return [200,result]
 }
-async function media(n,req,res,checked){
+async function media(n,req,res,checked,allowVideo=false){
  const url=checked||'https://incompetech.com/music/royalty-free/mp3-royaltyfree/'+encodeURIComponent(tracks[n])+'.mp3'
  const headers={}
  if(/^bytes=\d+-\d*$/.test(req.headers.range||''))headers.Range=req.headers.range
  const ac=new AbortController()
  res.once('close',()=>ac.abort())
  const response=await curl(url,{timeout:30000,maxBytes:24000000,range:req.headers.range||''})
- if(![200,206].includes(response.status)||!/^audio\/|^application\/octet-stream/.test(response.type))throw Error('media')
+ if(![200,206].includes(response.status)||!/^audio\/|^application\/octet-stream/.test(response.type)&&!(allowVideo&&/^video\/mp4/i.test(response.type)))throw Error('media')
  const contentType=/^audio\/(?:mpeg|mp4|webm|ogg|aac|wav|flac)/i.test(response.type)?response.type.split(';')[0]:'audio/mp4'
  const out={'Content-Type':contentType,'Cache-Control':'private, max-age=3600'}
  if(response.range)out['content-range']=response.range
@@ -207,7 +207,7 @@ export async function handle(req,res){
    return await media(null,req,res,url)
   }
   const youtube=path.match(/^\/api\/youtube\/([A-Za-z0-9_-]{11})$/)
-  if(youtube&&env.YTDLP_ENABLED==='1')return await media(null,req,res,await youtubeStreamUrl(youtube[1]))
+  if(youtube&&env.YTDLP_ENABLED==='1')return await media(null,req,res,await youtubeStreamUrl(youtube[1]),true)
   const audio=path.match(/^\/api\/audio\/km([0-9]|10)$/)
   if(audio)return await media(+audio[1],req,res)
   if(path.startsWith('/api/search/')){

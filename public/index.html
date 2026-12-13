@@ -1569,7 +1569,7 @@ function foundRow(t){
  let cover=can?pic(t):t.art?'<img alt="" src="'+esc(t.art)+'" loading="lazy" referrerpolicy="no-referrer">':'<span class="listenIcon">'+icon('play')+'</span>'
  let meta='<span class="copy"><strong>'+esc(t.title)+'</strong><small>'+esc(t.artist)+' · '+esc(origin)+'</small></span>'
  return '<div class="row findRow"><button class="line" data-a="hit:'+i+'">'+cover+meta+'</button>'+
- (can&&!ready&&!t.demo?button('probe:'+i,verifyBusy===t.id?'…':status,'chip probe'):'<small class="'+(ready?'ready':'')+'">'+status+'</small>')+
+ (can&&!ready&&!t.demo&&t.origin!=='YouTube'?button('probe:'+i,verifyBusy===t.id?'…':status,'chip probe'):'<small class="'+(ready?'ready':'')+'">'+status+'</small>')+
  (canSave(t)&&!downloads.has(t.id)?btn('saveHit:'+i,'down','Загрузить запись'):can&&find(t.id)?heart(t):!can?btn('signal:'+i,'heart','Больше такого',more4(t)?'icon on':'icon muted'):btn('hit:'+i,'play','Включить'))+'</div>'
 }
 function search(){
@@ -1656,7 +1656,7 @@ async function probe4(t){
   verified.add(t.id);badAudio.delete(t.id);streamOnly.delete(t.id);blocked.delete(t.id)
   if(musicMode==='live'&&t.remote&&!find(t.id))songs.push(t)
   notify('DJ Ready · '+t.title)
- }catch(e){badAudio.add(t.id);notify('Не удалось прочитать аудио для DJ. Попробуй обычное воспроизведение.')}
+ }catch(e){badAudio.add(t.id);if(t.origin==='YouTube'&&t.videoId){t.widget='https://www.youtube-nocookie.com/embed/'+t.videoId+'?playsinline=1&rel=0';sheet('embed4',t);notify('Открыл встроенный плеер YouTube')}else notify('Не удалось прочитать аудио для DJ. Попробуй обычное воспроизведение.')}
  finally{verifyBusy='';search()}
 }
 function widget4(t){
