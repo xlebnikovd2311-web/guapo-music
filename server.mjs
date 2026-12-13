@@ -6,7 +6,7 @@ import {once} from 'node:events'
 import {spawn} from 'node:child_process'
 const env=process.env, port=Number(env.PORT)||4173
 const tracks=['Cold Funk','Chill Wave','Funkorama','Cut and Run','Killing Time','Hustle','Club Diver','Local Forecast','Wallpaper','EDM Detection Mode','The Complex']
-const config={guapo:4,archive:true,openverse:false,ccmixter:false,youtube:!!env.YOUTUBE_API_KEY,soundcloud:!!(env.SOUNDCLOUD_CLIENT_ID&&env.SOUNDCLOUD_CLIENT_SECRET)}
+const config={guapo:4,archive:true,openverse:false,ccmixter:false,youtube:env.YTDLP_ENABLED==='1'||!!env.YOUTUBE_API_KEY,youtubeYtdlp:env.YTDLP_ENABLED==='1',soundcloud:!!(env.SOUNDCLOUD_CLIENT_ID&&env.SOUNDCLOUD_CLIENT_SECRET)}
 const types={'index.html':'text/html','manifest.webmanifest':'application/manifest+json','icon.svg':'image/svg+xml','sw.js':'text/javascript','stems.js':'text/javascript','catalog.json':'application/json','vocals.onnx':'application/octet-stream'}
 let credential,refresh
 function curl(url,{headers={},range='',timeout=12000,maxBytes=3000000,body=null}={}){
@@ -28,6 +28,40 @@ async function curlJson(url,opts={}){
  const result=await curl(url,{...opts,maxBytes:3000000})
  if(result.status<200||result.status>=300)throw Error('HTTP '+result.status)
  return JSON.parse(result.body.toString('utf8'))
+}
+function runYtDlp(args,{timeout=18000,maxBytes=2500000}={}){
+ return new Promise((resolve,reject)=>{
+  const child=spawn('yt-dlp',args,{stdio:['ignore','pipe','pipe']});let out=[],size=0,stderr='',closed=false
+  const timer=setTimeout(()=>{child.kill('SIGKILL');if(!closed){closed=true;reject(Error('yt-dlp timeout'))}},timeout)
+  child.stdout.on('data',data=>{size+=data.length;if(size>maxBytes){child.kill('SIGKILL');if(!closed){closed=true;clearTimeout(timer);reject(Error('yt-dlp response too large'))}}else out.push(data)})
+  child.stderr.on('data',data=>{if(stderr.length<1200)stderr+=data.toString()})
+  child.on('error',e=>{if(!closed){closed=true;clearTimeout(timer);reject(e)}})
+  child.on('close',code=>{if(closed)return;closed=true;clearTimeout(timer);if(code!==0)return reject(Error('yt-dlp failed '+stderr.slice(-500)));resolve(Buffer.concat(out).toString('utf8'))})
+ })
+}
+function validVideoId(id){return /^[A-Za-z0-9_-]{11}$/.test(id||'')}
+async function youtubeSearch(q){
+ const term=q.replace(/[\x00-\x1f]/g,' ').replace(/\s+/g,' ').trim().slice(0,90)
+ const raw=await runYtDlp(['--flat-playlist','--dump-single-json','--skip-download','--no-warnings','--no-call-home','--ignore-errors','--playlist-end','16','ytsearch16:'+term])
+ const data=JSON.parse(raw),entries=Array.isArray(data.entries)?data.entries:[]
+ return entries.flatMap(x=>{
+  const id=String(x.id||'')
+  if(!validVideoId(id)||!x.title)return []
+  const duration=Number(x.duration)||0
+  if(duration&& (duration<45||duration>900))return []
+  const thumbnails=Array.isArray(x.thumbnails)?x.thumbnails:[]
+  const art=thumbnails.at(-1)?.url||x.thumbnail||''
+  return [{id:'yt'+id,videoId:id,title:String(x.title).slice(0,180),artist:String(x.channel||x.uploader||x.creator||'YouTube').slice(0,100),duration,art,origin:'YouTube',sourceId:'youtube',audio:'/api/youtube/'+id,remote:true,energy:50,bpm:0,key:null}]
+ })
+}
+async function youtubeStreamUrl(id){
+ if(!validVideoId(id))throw Error('video id')
+ const raw=await runYtDlp(['--no-playlist','--no-warnings','--no-call-home','--no-progress','--format','bestaudio[ext=m4a]/bestaudio','--get-url','https://www.youtube.com/watch?v='+id],{timeout:22000,maxBytes:100000})
+ const url=raw.trim().split(/\r?\n/)[0]
+ let parsed
+ try{parsed=new URL(url)}catch{throw Error('stream URL')}
+ if(parsed.protocol!=='https:'||!/(^|\.)googlevideo\.com$/i.test(parsed.hostname))throw Error('stream host')
+ return url
 }
 async function soundToken(){
  if(credential&&credential.until>Date.now())return credential.token
@@ -117,6 +151,7 @@ function indexAudio(id,result){
 }
 async function provider(id,q){
  if(id==='archive')return archiveIndex(q)
+ if(id==='youtube'&&env.YTDLP_ENABLED==='1')return [200,{guapoTracks:await youtubeSearch(q)}]
  const term=encodeURIComponent(q),headers={}
  let url
  if(id==='audius')url='https://api.audius.co/v1/tracks/search?limit=16&app_name=GuapoMusic&query='+term
@@ -139,7 +174,8 @@ async function media(n,req,res,checked){
  res.once('close',()=>ac.abort())
  const response=await curl(url,{timeout:30000,maxBytes:24000000,range:req.headers.range||''})
  if(![200,206].includes(response.status)||!/^audio\/|^application\/octet-stream/.test(response.type))throw Error('media')
- const out={'Content-Type':'audio/mpeg','Cache-Control':'private, max-age=3600'}
+ const contentType=/^audio\/(?:mpeg|mp4|webm|ogg|aac|wav|flac)/i.test(response.type)?response.type.split(';')[0]:'audio/mp4'
+ const out={'Content-Type':contentType,'Cache-Control':'private, max-age=3600'}
  if(response.range)out['content-range']=response.range
  if(response.acceptRanges)out['accept-ranges']=response.acceptRanges
  res.writeHead(response.status,out);res.end(response.body)
@@ -165,12 +201,16 @@ export async function handle(req,res){
    if(!url)return json(404,{})
    return await media(null,req,res,url)
   }
+  const youtube=path.match(/^\/api\/youtube\/([A-Za-z0-9_-]{11})$/)
+  if(youtube&&env.YTDLP_ENABLED==='1')return await media(null,req,res,await youtubeStreamUrl(youtube[1]))
   const audio=path.match(/^\/api\/audio\/km([0-9]|10)$/)
   if(audio)return await media(+audio[1],req,res)
   if(path.startsWith('/api/search/')){
    const q=(u.searchParams.get('q')||'').trim()
    if(!q||q.length>90)return json(400,{})
-   return json(...await provider(path.slice(12),q))
+   const id=path.slice(12)
+   if(!['archive','audius','open','mix','youtube','soundcloud'].includes(id))return json(404,{})
+   return json(...await provider(id,q))
   }
   const file=path==='/'?'index.html':path.slice(1)
   const type=Object.hasOwn(types,file)?types[file]:/^audio\/a[0-9a-f]{16}\.mp3$/.test(file)?'audio/mpeg':null

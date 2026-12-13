@@ -1458,7 +1458,7 @@ const sourceProviders={
  open:{label:labels4.open,capabilities:['search','stream','device-dsp','offline'],enabled:()=>!!hub.openverse,search:async q=>convert4('open',await requestMedia(searchUrl('open',q),'json',11000),q),streamUrl:t=>t.audio,canDownload:true},
  mix:{label:labels4.mix,capabilities:['search','stream','device-dsp','offline'],enabled:()=>!!hub.ccmixter,search:async q=>convert4('mix',await requestMedia(searchUrl('mix',q),'json',11000),q),streamUrl:t=>t.audio,canDownload:true},
  soundcloud:{label:labels4.soundcloud,capabilities:['search','official-embed'],enabled:()=>!!hub.soundcloud,search:async q=>convert4('soundcloud',await requestMedia(searchUrl('soundcloud',q),'json',11000),q),canDownload:false},
- youtube:{label:labels4.youtube,capabilities:['search','official-embed'],enabled:()=>!!hub.youtube,search:async q=>convert4('youtube',await requestMedia(searchUrl('youtube',q),'json',11000),q),canDownload:false}
+ youtube:{label:labels4.youtube,get capabilities(){return hub.youtubeYtdlp?['search','stream','device-dsp']:['search','official-embed']},enabled:()=>!!hub.youtube,search:async q=>{const data=await requestMedia(searchUrl('youtube',q),'json',26000);return Array.isArray(data?.guapoTracks)?data.guapoTracks.map(youtubeTrack).filter(Boolean):convert4('youtube',data,q)},streamUrl:t=>hub.youtubeYtdlp&&t.videoId?'/api/youtube/'+t.videoId:t.audio,canDownload:false}
 }
 const availableProviderIds=()=>Object.keys(sourceProviders).filter(id=>sourceProviders[id].enabled())
 const cleanKey=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
@@ -1504,6 +1504,11 @@ function linkedTrack(v,id){
  const a=id==='youtube'?v.snippet?.channelTitle:v.user?.username,b=id==='youtube'?v.snippet?.title:v.title
  if(!a||!b||v.access==='blocked')return
  return {...t,artist:plain(a),title:plain(b),genre:genre4(v.genre||b),sourceId:id}
+}
+function youtubeTrack(x){
+ const id=String(x.videoId||'')
+ if(!/^[A-Za-z0-9_-]{11}$/.test(id)||!x.title)return
+ return {id:'yt'+id,videoId:id,title:plain(x.title,180),artist:plain(x.artist||'YouTube',100),duration:Number(x.duration)||0,art:https(x.art)?x.art:'',origin:'YouTube',sourceId:'youtube',audio:'/api/youtube/'+id,remote:true,energy:50,bpm:0,key:null,genre:genre4(x.title)}
 }
 function searchUrl(id,q){
  const e=encodeURIComponent(q)
@@ -1583,10 +1588,10 @@ function search(){
  let modes=[['all','Все'],['dj','Для DJ'],['ready','DJ Ready'],['play','Стриминг']]
  let html='<div class="chips presets">'+modes.map(([k,label])=>button('filter4:'+k,label,mode4===k?'on':'')).join('')+'</div>'
  if(!q){
-  html+='<div class="chips">'+['Хип-хоп','Трэп','R&B','Фонк'].map((g,n)=>button('style4:'+n,g)).join('')+'</div><p class="sub">Ищу в Audius и Internet Archive. Начни вводить название — результаты появятся автоматически.</p>'
+  html+='<div class="chips">'+['Хип-хоп','Трэп','R&B','Фонк'].map((g,n)=>button('style4:'+n,g)).join('')+'</div><p class="sub">Ищу в '+availableProviderIds().map(id=>labels4[id]).join(', ')+'. Начни вводить название — результаты появятся автоматически.</p>'
   if(mode4==='play'||mode4==='all')html+=button('online','В тренде на Audius')+' '+button('sc','SoundCloud')
  }else{
-  if(submitted!==q)html+='<p class="sub">Ищу в Audius и Internet Archive…</p>'
+  if(submitted!==q)html+='<p class="sub">Ищу в '+availableProviderIds().map(id=>labels4[id]).join(', ')+'…</p>'
   else html+='<p class="sub" role="status">'+Object.keys(states).map(k=>labels4[k]+' '+esc(states[k])).join(' · ')+'</p>'
  }
  if(mode4==='dj'||mode4==='ready')html+='<p class="sub">DJ Ready означает, что guapo уже прочитал звук или трек подготовлен локально. Кнопка «Проверить» загружает запись без воспроизведения.</p>'
@@ -1653,7 +1658,8 @@ function widget4(t){
  return '<p class="sub">'+esc(t.artist)+' · '+esc(t.origin)+'</p><iframe title="'+esc(t.origin)+'" src="'+esc(t.widget)+'" width="100%" height="'+height+'" style="border:0;border-radius:12px" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><p class="sub">Без обработки звука. Оценка этой записи влияет на рекомендации.</p>'+button('signalWidget',more4(t)?'Убрать оценку':'Больше такого')
 }
 function help4(){
- return '<p>Поиск Guapo проверяет Audius и Internet Archive. Это открытые каталоги, поэтому в них нет всего коммерческого репертуара. В Audius могут встречаться ремиксы и пользовательские версии.</p><p>Доступные открытые потоки Guapo обрабатывает на устройстве для Auto DJ и эквалайзера, если источник разрешает доступ к аудио.</p><p class="sub">'+(hub.guapo?'Сервер Guapo подключён':'Открытые источники: Audius и Internet Archive')+'</p><p>Оценки треков помогают подбирать похожие записи и жанры.</p>'+button('diagnose','Проверить источники')
+ const sources=availableProviderIds().map(id=>labels4[id]).join(', ')
+ return '<p>Guapo ищет в '+esc(sources||'открытых каталогах')+'. YouTube доступен через yt-dlp: Guapo получает временный аудиопоток и проигрывает его здесь. Доступность зависит от YouTube; отдельные записи могут не открыться.</p><p>Если браузер разрешает чтение потока, Guapo обрабатывает звук на устройстве для Auto DJ и эквалайзера.</p><p class="sub">'+(hub.guapo?'Сервер Guapo подключён':'Открытые источники: Audius и Internet Archive')+'</p><p>Оценки треков помогают подбирать похожие записи и жанры.</p>'+button('diagnose','Проверить источники')
 }
 const playBtn=(c='icon')=>loading?btn('cancelLoad','close','Отменить загрузку',c):btn('toggle',playing?'pause':'play',playing?'Пауза':'Играть',c+(loading?' pulse':''))
 function renderMini(){
