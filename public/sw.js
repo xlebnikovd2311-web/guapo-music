@@ -1,4 +1,4 @@
-const id='guapo-shell-v17',files=['./','./index.html','./manifest.webmanifest','./icon.svg']
+const id='guapo-shell-v18',files=['./','./index.html','./manifest.webmanifest','./icon.svg']
 self.addEventListener('install',e=>e.waitUntil(caches.open(id).then(c=>c.addAll(files))))
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('guapo-shell-')&&k!==id).map(k=>caches.delete(k)))).then(()=>self.clients.claim())))
 self.addEventListener('fetch',e=>{
