@@ -876,6 +876,12 @@ function recoverTrack(t,k,kind,reason){
  disposeStream();playing=loading=false;S.position=0;listen=null
  playDenied=reason==='permission'
  if(!playDenied)blocked.add(t.id)
+ if(t.origin==='YouTube'&&t.videoId){
+  t.widget='https://www.youtube-nocookie.com/embed/'+t.videoId+'?playsinline=1&rel=0'
+  loadError='Прямой поток недоступен; открыл официальный плеер YouTube'
+  renderPlayer();if(!collection&&tab==='home')renderMain()
+  sheet('embed4',t);return
+ }
  if(!playDenied&&automatic(t,kind)&&ctx?.state==='running'&&playReserve(t,k))return
  const chain=kind==='auto'&&radio&&!playDenied
  const candidate=chain&&skips<2&&Date.now()<sessionCutoff&&nextAvailable(t,true)

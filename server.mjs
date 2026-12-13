@@ -42,7 +42,7 @@ function runYtDlp(args,{timeout=18000,maxBytes=2500000}={}){
 function validVideoId(id){return /^[A-Za-z0-9_-]{11}$/.test(id||'')}
 async function youtubeSearch(q){
  const term=q.replace(/[\x00-\x1f]/g,' ').replace(/\s+/g,' ').trim().slice(0,90)
- const raw=await runYtDlp(['--flat-playlist','--dump-single-json','--skip-download','--no-warnings','--no-call-home','--ignore-errors','--playlist-end','16','ytsearch16:'+term])
+ const raw=await runYtDlp(['--flat-playlist','--dump-single-json','--skip-download','--no-warnings','--ignore-errors','--playlist-end','16','ytsearch16:'+term])
  const data=JSON.parse(raw),entries=Array.isArray(data.entries)?data.entries:[]
  return entries.flatMap(x=>{
   const id=String(x.id||'')
@@ -56,7 +56,12 @@ async function youtubeSearch(q){
 }
 async function youtubeStreamUrl(id){
  if(!validVideoId(id))throw Error('video id')
- const raw=await runYtDlp(['--no-playlist','--no-warnings','--no-call-home','--no-progress','--format','bestaudio[ext=m4a]/bestaudio','--get-url','https://www.youtube.com/watch?v='+id],{timeout:22000,maxBytes:100000})
+ const clients=new Set(['web_safari','android_vr','tv_embedded','ios','android','mweb'])
+ const client=String(env.YTDLP_CLIENT||'web_safari')
+ const args=['--no-playlist','--no-warnings','--no-progress','--js-runtimes','node']
+ if(clients.has(client))args.push('--extractor-args','youtube:player_client='+client)
+ args.push('--format','bestaudio[ext=m4a]/bestaudio','--get-url','https://www.youtube.com/watch?v='+id)
+ const raw=await runYtDlp(args,{timeout:22000,maxBytes:100000})
  const url=raw.trim().split(/\r?\n/)[0]
  let parsed
  try{parsed=new URL(url)}catch{throw Error('stream URL')}
