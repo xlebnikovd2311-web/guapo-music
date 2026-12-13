@@ -623,8 +623,7 @@ async function getAudius(q=''){
 }
 function showAudius(){
  const el=$('#onlineList');if(!el)return
- let link='https://audius.co/search/'+encodeURIComponent(audioSearch||'hip hop')
- el.innerHTML=`<div class="sectionHead"><h2>${esc(audioSearch||'В тренде')}</h2><a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Audius ↗</a></div>`+(audiusBusy?'<p class="sub">Ищу треки…</p>':audiusError?`<p class="sub">${esc(audiusError)}. <a target="_blank" rel="noopener noreferrer" href="${esc(link)}">Искать на Audius</a></p>`:online.map((t,i)=>`<div class="row"><button class="line" data-a="listen:${i}">${pic(t)}${info(t)}</button><a class="source" href="${esc(t.source)}" target="_blank" rel="noopener noreferrer" aria-label="На Audius">↗</a></div>`).join(''))
+ el.innerHTML=`<div class="sectionHead"><h2>${esc(audioSearch||'В тренде')}</h2></div>`+(audiusBusy?'<p class="sub">Ищу треки…</p>':audiusError?`<p class="sub">${esc(audiusError)}.</p>`:online.map((t,i)=>`<div class="row"><button class="line" data-a="listen:${i}">${pic(t)}${info(t)}</button></div>`).join(''))
 }
 function onlineSearch(){
  return `<form id="musicLookup" class="lookup"><input aria-label="Поиск музыки на Audius" id="aquery" class="field" placeholder="Исполнитель или трек в Audius" maxlength="90" value="${esc(audioSearch)}"><button aria-label="Искать" class="go">${icon('search')}</button></form><div class="chips">${['Hip-Hop','Trap','R&B','Phonk'].map((g,i)=>button('topic:'+i,g)).join('')}</div><div id="onlineList"></div><p class="sub">Guapo попробует обработать поток на устройстве. Если Audius не разрешит доступ к звуку, трек пойдёт напрямую без сведения.</p>`
@@ -691,7 +690,7 @@ function playNative(t,auto=true){
  if(auto)audio.play().catch(e=>{if(direct!==t)return;if(e.name==='NotAllowedError'){clearTimeout(directTimer);$('#nativeNotice').textContent='Нажми воспроизведение в аудиоплеере.'}else failed()})
 }
 function nativeMarkup(t){
- return `<p class="sub">${esc(t.artist)} · Audius</p><audio id="nativePlayer" controls playsinline preload="none" style="width:100%"></audio><p id="nativeNotice" class="sub">Обычное воспроизведение без Auto DJ.</p><p><a href="${esc(t.source)}" target="_blank" rel="noopener noreferrer">Открыть на Audius ↗</a></p><div class="chips">${button('pick','Выбрать MP3')}</div>`
+ return `<p class="sub">${esc(t.artist)} · Audius</p><audio id="nativePlayer" controls playsinline preload="none" style="width:100%"></audio><p id="nativeNotice" class="sub">Обычное воспроизведение без Auto DJ.</p><div class="chips">${button('pick','Выбрать MP3')}</div>`
 }
 function analyzeTrack(t,b){
  const a=b.getChannelData(0),hz=b.sampleRate,hop=Math.round(hz/100),n=Math.min(9000,Math.floor(a.length/hop))
@@ -713,23 +712,22 @@ function analyzeTrack(t,b){
 
 function soundCloudPage(){
  return `<form id="cloudLookup" class="lookup"><input id="cloudQuery" class="field" placeholder="Трек, артист или ссылка SoundCloud" required aria-label="Ссылка SoundCloud или запрос"><button class="go" aria-label="Открыть">${icon('search')}</button></form>
- <div id="cloudOutput"></div><p class="sub">Вставь публичную ссылку на трек или плейлист с soundcloud.com. Поиск по названию откроется на сайте SoundCloud.</p><div class="chips">${['Хип-хоп','Трэп','Фонк','R&B'].map((g,i)=>`<a class="source" href="https://soundcloud.com/search/sounds?q=${encodeURIComponent(['Hip hop','Trap','Phonk','R&B'][i])}" target="_blank" rel="noopener noreferrer">${g} ↗</a>`).join('')}</div>`
+ <div id="cloudOutput"></div><p class="sub">Вставь публичную ссылку на трек или плейлист. Он откроется во встроенном плеере Guapo.</p>`
 }
 function cloudLookup(){
  let q=$('#cloudQuery').value.trim(),link=https(q),src=link?new URL(link):null
  if(!src||!['soundcloud.com','www.soundcloud.com','m.soundcloud.com'].includes(src.hostname)||src.pathname.split('/').filter(Boolean).length<2){
- const url='https://soundcloud.com/search/sounds?q='+encodeURIComponent(q)
- $('#cloudOutput').innerHTML=`<p><a href="${url}" target="_blank" rel="noopener noreferrer">Найти «${esc(q)}» на SoundCloud ↗</a></p>`
+ $('#cloudOutput').innerHTML='<p class="sub">Вставь прямую публичную ссылку SoundCloud. Поиск по названию здесь пока не подключён.</p>'
  return
  }
  const url='https://soundcloud.com'+src.pathname
  if(playing&&(d||stream))toggle()
  if(loading)cancelLoading()
  sheet('sound')
- $('aside').insertAdjacentHTML('beforeend',`<iframe title="SoundCloud" width="100%" height="310" style="border:none" allow="autoplay" src="https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&color=%23a5c737&auto_play=false"></iframe><p><a target="_blank" href="${esc(url)}" rel="noopener noreferrer">Открыть на SoundCloud ↗</a></p>`)
+ $('aside').insertAdjacentHTML('beforeend',`<iframe title="SoundCloud" width="100%" height="310" style="border:none" allow="autoplay" src="https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&color=%23a5c737&auto_play=false"></iframe>`)
 }
 function providerTabs(){
- return `<div class="chips presets">${button('search','Все сервисы',tab==='search'?'on':'')}${button('online','Audius',tab==='online'?'on':'')}${button('sc','SoundCloud',tab==='sc'?'on':'')}</div>`
+ return `<div class="chips presets">${button('search','Поиск в Guapo',tab==='search'?'on':'')}${button('online','Audius',tab==='online'?'on':'')}${button('sc','SoundCloud',tab==='sc'?'on':'')}</div>`
 }
 
 
@@ -965,10 +963,8 @@ function startStream(t,k,kind,offset){
  try{a.src=mediaUrl(t);a.play().catch(fail)}catch(e){fail(e)}
 }
 function failedView(t){
- const remote=t.remote
- const report=remote&&lastFault?'<p class="sub">'+esc(t.origin)+' · '+esc(lastFault)+'</p>':''
- const link=remote?`<p><a target="_blank" rel="noopener noreferrer" href="${esc(t.audio)}">Открыть MP3 у источника ↗</a></p>`:''
- return `<p class="sub">${esc(t.artist)} · ${esc(t.title)}</p><p>${esc(loadError)}. ${playDenied?'Запусти воспроизведение вручную.':'Не удалось получить аудио. Можно повторить запрос или выбрать другой источник.'}</p><div class="chips">${button('retry',playDenied?'Играть':'Повторить','on')}${nextAvailable(t,false)?button('alternate','Другой трек'):''}${button('import5','Загрузить музыку','on')}${button('pick','Открыть файлы')}</div>${report}${link}`
+ const report=t.remote&&lastFault?'<p class="sub">'+esc(t.origin)+' · '+esc(lastFault)+'</p>':''
+ return `<p class="sub">${esc(t.artist)} · ${esc(t.title)}</p><p>${esc(loadError)}. ${playDenied?'Запусти воспроизведение вручную.':'Не удалось получить аудио. Можно повторить запрос или выбрать другой источник.'}</p><div class="chips">${button('retry',playDenied?'Играть':'Повторить','on')}${nextAvailable(t,false)?button('alternate','Другой трек'):''}${button('import5','Загрузить музыку','on')}${button('pick','Открыть файлы')}</div>${report}`
 }
 
 function initAudio(){
@@ -1447,7 +1443,7 @@ function renderMain(){
  }
 }
 function lists(){return S.lists.length||tab==='lib'?'<h2>Плейлисты</h2>'+S.lists.map((p,i)=>`<div class="row"><button data-a="list:${i}" class="line">${icon('lib')}<strong>${esc(p.name)}</strong> · ${p.ids.length}</button>${btn('deleteList:'+i,'close','Удалить плейлист')}</div>`).join('')+button('new','+ Создать плейлист'):''}
-let hub={},requestId=0,submitted='',mode4='all',remoteHits=[],states={},shown=[],verifyBusy='',badAudio=new Set(),verified=new Set()
+let hub={},requestId=0,submitted='',searchTimer=null,mode4='all',remoteHits=[],states={},shown=[],verifyBusy='',badAudio=new Set(),verified=new Set()
 const labels4={archive:'Internet Archive',audius:'Audius',open:'Openverse',mix:'ccMixter',soundcloud:'SoundCloud',youtube:'YouTube'}
 function catalogStatus(){
  const counts=new Map()
@@ -1530,6 +1526,7 @@ function convert4(id,data,q){
 }
 function invalidateSearch(){requestId++;states={};submitted='';remoteHits=[]}
 async function globalLookup(){
+ clearTimeout(searchTimer);searchTimer=null
  const value=query.trim()
  invalidateSearch();genre='';mode4='all'
  if(!value||/^https?:\/\//i.test(value)){search();return}
@@ -1548,12 +1545,8 @@ async function globalLookup(){
   if(run===requestId)search()
  }))
 }
-function externalLinks(q){
- let a=encodeURIComponent(q)
- return '<div class="goElse">'+[['Spotify','https://open.spotify.com/search/'],['Яндекс Музыка','https://music.yandex.ru/search?text='],['VK Музыка','https://vk.com/audio?q='],['Звук','https://zvuk.com/search?query='],['YouTube','https://www.youtube.com/results?search_query='],['SoundCloud','https://soundcloud.com/search/sounds?q='],['Audius','https://audius.co/search/']].map(([label,url])=>'<a target="_blank" rel="noopener noreferrer" href="'+url+a+'">'+label+' ↗</a>').join('')+'</div>'
-}
 function searchPage(){
- return '<header><h1>Поиск</h1>'+button('helpSearch','Источники')+'</header><form id="allLookup" class="lookup"><input type="search" class="field" placeholder="Трек, артист или ссылка" aria-label="Поиск музыки" maxlength="90" autocomplete="off" id="searchbar" value="'+esc(query)+'"><button type="submit" class="go" aria-label="Искать в сервисах">'+icon('search')+'</button></form><div id="results"></div>'
+ return '<header><h1>Поиск</h1>'+button('helpSearch','Источники')+'</header><form id="allLookup" class="lookup"><input type="search" class="field" placeholder="Трек или исполнитель" aria-label="Поиск музыки" maxlength="90" autocomplete="off" id="searchbar" value="'+esc(query)+'"><button type="submit" class="go" aria-label="Искать в Guapo">'+icon('search')+'</button></form><div id="results"></div>'
 }
 function isReady(t){return !t.demo&&!streamOnly.has(t.id)&&!badAudio.has(t.id)&&(verified.has(t.id)||(!t.remote&&!t.local&&!t.widget&&t.origin!=='Audius'))}
 function candidate4(t){return !t.widget}
@@ -1590,16 +1583,15 @@ function search(){
  let modes=[['all','Все'],['dj','Для DJ'],['ready','DJ Ready'],['play','Стриминг']]
  let html='<div class="chips presets">'+modes.map(([k,label])=>button('filter4:'+k,label,mode4===k?'on':'')).join('')+'</div>'
  if(!q){
-  html+='<div class="chips">'+['Хип-хоп','Трэп','R&B','Фонк'].map((g,n)=>button('style4:'+n,g)).join('')+'</div><p class="sub">Введи название и нажми Enter для поиска в сервисах. Можно вставить ссылку YouTube или SoundCloud.</p>'
+  html+='<div class="chips">'+['Хип-хоп','Трэп','R&B','Фонк'].map((g,n)=>button('style4:'+n,g)).join('')+'</div><p class="sub">Ищу в Audius и Internet Archive. Начни вводить название — результаты появятся автоматически.</p>'
   if(mode4==='play'||mode4==='all')html+=button('online','В тренде на Audius')+' '+button('sc','SoundCloud')
  }else{
-  html+=externalLinks(q)
-  if(submitted!==q)html+='<p class="sub">Поиск по библиотеке. Нажми Enter, чтобы добавить результаты из сервисов.</p>'
+  if(submitted!==q)html+='<p class="sub">Ищу в Audius и Internet Archive…</p>'
   else html+='<p class="sub" role="status">'+Object.keys(states).map(k=>labels4[k]+' '+esc(states[k])).join(' · ')+'</p>'
  }
  if(mode4==='dj'||mode4==='ready')html+='<p class="sub">DJ Ready означает, что guapo уже прочитал звук или трек подготовлен локально. Кнопка «Проверить» загружает запись без воспроизведения.</p>'
  html+='<h2>'+(q?'Результаты':'В библиотеке')+' · '+groups.size+'</h2>'
- if(!groups.size)html+='<p class="sub">'+(Object.values(states).includes('…')?'Ищу музыку…':mode4==='ready'?'Перейди в «Для DJ» и проверь трек.':q?'Подходящих записей здесь нет. Попробуй другую формулировку или открой поиск в сервисе.':'Пока нет записей для этого фильтра.')+'</p>'
+ if(!groups.size)html+='<p class="sub">'+(Object.values(states).includes('…')?'Ищу музыку…':mode4==='ready'?'Перейди в «Для DJ» и проверь трек.':q?'В открытых каталогах Guapo ничего не найдено. Проверь написание имени или названия.':'Пока нет записей для этого фильтра.')+'</p>'
  for(const list of groups.values()){
   html+=foundRow(list[0])
   if(list.length>1)html+='<details><summary>Другие источники · '+(list.length-1)+'</summary>'+list.slice(1).map(foundRow).join('')+'</details>'
@@ -1658,10 +1650,10 @@ async function probe4(t){
 }
 function widget4(t){
  const yt=t.origin==='YouTube',height=t.origin==='Spotify'?352:t.origin==='Яндекс Музыка'?210:yt?300:235
- return '<p class="sub">'+esc(t.artist)+' · '+esc(t.origin)+'</p><iframe title="'+esc(t.origin)+'" src="'+esc(t.widget)+'" width="100%" height="'+height+'" style="border:0;border-radius:12px" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><p><a target="_blank" rel="noopener noreferrer" href="'+esc(t.source)+'">Открыть на '+esc(t.origin)+' ↗</a></p><p class="sub">Без обработки звука. '+(yt?'При ошибке 153 открой оригинал или запусти guapo через локальный сервер.':t.origin==='Spotify'?'Вход и подписка управляются Spotify. DJ-обработка для защищённого потока недоступна.':'Оригинальный плеер сервиса.')+'</p>'+button('signalWidget',more4(t)?'Убрать оценку':'Больше такого')
+ return '<p class="sub">'+esc(t.artist)+' · '+esc(t.origin)+'</p><iframe title="'+esc(t.origin)+'" src="'+esc(t.widget)+'" width="100%" height="'+height+'" style="border:0;border-radius:12px" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><p class="sub">Без обработки звука. Оценка этой записи влияет на рекомендации.</p>'+button('signalWidget',more4(t)?'Убрать оценку':'Больше такого')
 }
 function help4(){
- return '<p>Поиск по библиотеке работает при вводе. В опубликованной версии Guapo ищет полные открытые аудиозаписи в Internet Archive и Audius. Для коммерческих релизов можно открыть Яндекс Музыку, VK Музыку, Spotify или Звук по ссылкам в результатах. Другие провайдеры подключаются отдельными адаптерами, если у сервера есть API-доступ.</p><p>Для открытых потоков Guapo пробует загрузить аудио в Web Audio на устройстве для Auto DJ и эквалайзера. Если источник не разрешает обработку в браузере, включится обычное воспроизведение. Вставь публичную ссылку YouTube или SoundCloud, чтобы открыть официальный плеер сервиса.</p><p class="sub">'+(hub.guapo?'Локальный сервер подключён':'Открытые источники: Audius и Internet Archive')+' · YouTube '+(hub.youtube?'подключён':'через официальный плеер')+' · SoundCloud '+(hub.soundcloud?'подключён':'через официальный плеер')+'</p><p>Оценки треков помогают подбирать похожие записи и жанры. История внешних плееров недоступна.</p>'+button('diagnose','Проверить источники')
+ return '<p>Поиск Guapo проверяет Audius и Internet Archive. Это открытые каталоги, поэтому в них нет всего коммерческого репертуара. В Audius могут встречаться ремиксы и пользовательские версии.</p><p>Доступные открытые потоки Guapo обрабатывает на устройстве для Auto DJ и эквалайзера, если источник разрешает доступ к аудио.</p><p class="sub">'+(hub.guapo?'Сервер Guapo подключён':'Открытые источники: Audius и Internet Archive')+'</p><p>Оценки треков помогают подбирать похожие записи и жанры.</p>'+button('diagnose','Проверить источники')
 }
 const playBtn=(c='icon')=>loading?btn('cancelLoad','close','Отменить загрузку',c):btn('toggle',playing?'pause':'play',playing?'Пауза':'Играть',c+(loading?' pulse':''))
 function renderMini(){
@@ -1727,7 +1719,7 @@ function sheet(which,t){
  if(radio)ids=[...new Set(ids)].filter(id=>id!==cur.id&&find(id)&&!hidden(find(id)))
  html=(radio?button('wave','Настроить волну')+'<p class="sub">Первый трек следующий. Остальные варианты меняются по мере прослушивания.</p>':'<p class="sub">Нажми «+», чтобы закрепить трек следующим. Режим Club меняет порядок остальных композиций.</p>')+valid(ids).map(t=>`<div class="row"><button class="line" data-a="track:${t.id}">${pic(t)}${info(t)}</button><small>${t.bpm?(t.remote?'≈ ':'')+t.bpm+' BPM':''}</small>${btn('pin:'+t.id,pin===t.id?'check':'plus','Следующим')}</div>`).join('')
  }else if(which==='more'){
- title=esc(a.title);html=`<div class="sub">${esc(a.artist)} · ${a.bpm?(a.remote?'≈ ':'')+a.bpm+' BPM · ':''}${esc(a.genre)}</div><div class="chips">${canSave(a)?(downloads.has(a.id)?button('import5','Загружено'):button('saveOne:'+a.id,'Загрузить')):''}${button('pin:'+a.id,'Играть следующим')}${button('fav:'+a.id,fav(a)?'Убрать из избранного':'В избранное')}${button('album:'+a.id,esc(a.album))}</div><h3>Моя волна</h3><div class="chips">${button('vibe:'+a.id,vibe===a?'Отпустить вайб':'Поймать вайб')}${button('similar:'+a.id,'Больше похожих')}${button('exclude:'+a.id,hidden(a)?'Вернуть в волну':'Скрыть трек')}${button('wave','Настроить')}</div><h3>Плейлисты</h3>`+S.lists.map((p,i)=>`<button class="line" style="width:100%" data-a="add:${i}">${icon(p.ids.includes(a.id)?'check':'plus')}${esc(p.name)}</button>`).join('')+button('newadd','Создать плейлист')+(a.local?'<p class="sub">Аудиофайл с компьютера.</p>':a.demo?'<p class="sub">Оригинальный синтезированный демотрек guapo.</p>':`<p class="sub">${esc(a.artist)} · <a target="_blank" rel="noopener" href="${esc(a.source)}">Источник</a> · <a target="_blank" rel="noopener" href="${esc(a.license)}">Лицензия</a> · Нормализация и микширование</p>`)+(a.lyrics?'<p style="white-space:pre-wrap">'+esc(a.lyrics)+'</p>':'')
+ title=esc(a.title);html=`<div class="sub">${esc(a.artist)} · ${a.bpm?(a.remote?'≈ ':'')+a.bpm+' BPM · ':''}${esc(a.genre)}</div><div class="chips">${canSave(a)?(downloads.has(a.id)?button('import5','Загружено'):button('saveOne:'+a.id,'Загрузить')):''}${button('pin:'+a.id,'Играть следующим')}${button('fav:'+a.id,fav(a)?'Убрать из избранного':'В избранное')}${button('album:'+a.id,esc(a.album))}</div><h3>Моя волна</h3><div class="chips">${button('vibe:'+a.id,vibe===a?'Отпустить вайб':'Поймать вайб')}${button('similar:'+a.id,'Больше похожих')}${button('exclude:'+a.id,hidden(a)?'Вернуть в волну':'Скрыть трек')}${button('wave','Настроить')}</div><h3>Плейлисты</h3>`+S.lists.map((p,i)=>`<button class="line" style="width:100%" data-a="add:${i}">${icon(p.ids.includes(a.id)?'check':'plus')}${esc(p.name)}</button>`).join('')+button('newadd','Создать плейлист')+(a.local?'<p class="sub">Аудиофайл с компьютера.</p>':a.demo?'<p class="sub">Оригинальный синтезированный демотрек guapo.</p>':`<p class="sub">${esc(a.artist)} · ${esc(a.origin||'Открытый каталог')} · ${/publicdomain\/zero/i.test(a.license||'')?'CC0':'CC BY'} · Нормализация и микширование</p>`)+(a.lyrics?'<p style="white-space:pre-wrap">'+esc(a.lyrics)+'</p>':'')
  }else if(which.startsWith('deleteList')){
  title='Удалить плейлист?';html=button('confirm:'+which.split(':')[1],'Удалить','primary')
  }else{
@@ -1887,7 +1879,7 @@ document.addEventListener('submit',e=>{
 document.addEventListener('click',e=>{let b=e.target.closest('[data-a]');if(b)action(b.dataset.a);else if(e.target===$('#veil'))close()})
 document.addEventListener('input',e=>{
  let el=e.target,id=el.id,v=+el.value
- if(id==='searchbar'){invalidateSearch();genre='';query=el.value;if(/^https?:/.test(query))mode4='all';search();return}
+ if(id==='searchbar'){clearTimeout(searchTimer);searchTimer=null;invalidateSearch();genre='';query=el.value;if(/^https?:/.test(query))mode4='all';search();if(query.trim()&&!/^https?:/i.test(query))searchTimer=setTimeout(()=>{if(query===el.value.trim())globalLookup()},700);return}
  if(el.dataset.band!=null){let i=+el.dataset.band;S.eq[i]=v;S.eqName='';$('#preset').selectedIndex=0;$('#db'+i).textContent=v;applyEQ();save()}
  if(['energy','seconds','bed','vox'].includes(id)){
  if(id==='seconds'&&v===1){v=2;el.value=2}
