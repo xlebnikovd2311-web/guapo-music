@@ -153,8 +153,10 @@ export async function handle(req,res){
  const json=(code,d)=>send(code,'application/json',JSON.stringify(d))
  try{
   const host=String(req.headers.host||'').toLowerCase()
-  const localHost=['localhost:'+port,'127.0.0.1:'+port].includes(host)
-  const railwayHost=!!env.RAILWAY_PUBLIC_DOMAIN&&host===String(env.RAILWAY_PUBLIC_DOMAIN).toLowerCase()
+  const hostName=host.replace(/:\d+$/,'')
+  const localHost=['localhost','127.0.0.1'].includes(hostName)
+  const configuredRailwayHost=String(env.RAILWAY_PUBLIC_DOMAIN||'').toLowerCase().replace(/^https?:\/\//,'').split('/')[0].replace(/:\d+$/,'')
+  const railwayHost=hostName.endsWith('.up.railway.app')||!!configuredRailwayHost&&hostName===configuredRailwayHost
   if(req.method!=='GET'||(!localHost&&!railwayHost)||req.headers['sec-fetch-site']==='cross-site'&&req.headers['sec-fetch-dest']!=='document')return json(403,{})
   const u=new URL(req.url,'http://localhost'),path=u.pathname
   if(path==='/api/config')return json(200,config)
