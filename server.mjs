@@ -1,0 +1,188 @@
+// guapo music · requires Node.js 20+
+import {createServer} from 'node:http'
+import {readFile} from 'node:fs/promises'
+import {fileURLToPath} from 'node:url'
+import {once} from 'node:events'
+import {spawn} from 'node:child_process'
+const env=process.env, port=Number(env.PORT)||4173
+const tracks=['Cold Funk','Chill Wave','Funkorama','Cut and Run','Killing Time','Hustle','Club Diver','Local Forecast','Wallpaper','EDM Detection Mode','The Complex']
+const config={guapo:4,archive:true,openverse:false,ccmixter:false,youtube:!!env.YOUTUBE_API_KEY,soundcloud:!!(env.SOUNDCLOUD_CLIENT_ID&&env.SOUNDCLOUD_CLIENT_SECRET)}
+const types={'index.html':'text/html','manifest.webmanifest':'application/manifest+json','icon.svg':'image/svg+xml','sw.js':'text/javascript','stems.js':'text/javascript','catalog.json':'application/json','vocals.onnx':'application/octet-stream'}
+let credential,refresh
+function curl(url,{headers={},range='',timeout=12000,maxBytes=3000000,body=null}={}){
+ return new Promise((resolve,reject)=>{
+  const args=['--silent','--show-error','--location','--fail','--proto','https','--proto-redir','=https','--max-redirs','3','--max-time',String(Math.ceil(timeout/1000)),'--user-agent','GuapoMusic/1.0 (web music player)']
+  for(const [key,value] of Object.entries(headers))args.push('--header',key+': '+value)
+  if(body!==null){args.push('--request','POST','--data',body)}
+  if(range&&/^bytes=\d+-\d*$/.test(range))args.push('--header','Range: '+range)
+  args.push('--write-out','\n__GUAPO_META__%{http_code}\n%{content_type}\n%header{content-range}\n%header{accept-ranges}',url)
+  const child=spawn('curl',args,{stdio:['ignore','pipe','pipe']});let chunks=[],size=0,stderr='',closed=false
+  const timer=setTimeout(()=>{child.kill('SIGKILL');reject(Error('timeout'))},timeout+500)
+  child.stdout.on('data',data=>{size+=data.length;if(size>maxBytes+512){child.kill('SIGKILL');if(!closed){closed=true;clearTimeout(timer);reject(Error('size'))}}else chunks.push(data)})
+  child.stderr.on('data',data=>{if(stderr.length<500)stderr+=data.toString()})
+  child.on('error',e=>{if(!closed){closed=true;clearTimeout(timer);reject(e)}})
+  child.on('close',code=>{if(closed)return;closed=true;clearTimeout(timer);if(code!==0)return reject(Error('upstream '+code+' '+stderr.slice(0,120)));const all=Buffer.concat(chunks),marker=Buffer.from('\n__GUAPO_META__');let i=all.lastIndexOf(marker);if(i<0)return reject(Error('upstream metadata'));let meta=all.subarray(i+marker.length).toString().trim().split('\n');resolve({body:all.subarray(0,i),status:Number(meta[0]),type:meta[1]||'',range:meta[2]||'',acceptRanges:meta[3]||''})})
+ })
+}
+async function curlJson(url,opts={}){
+ const result=await curl(url,{...opts,maxBytes:3000000})
+ if(result.status<200||result.status>=300)throw Error('HTTP '+result.status)
+ return JSON.parse(result.body.toString('utf8'))
+}
+async function soundToken(){
+ if(credential&&credential.until>Date.now())return credential.token
+ if(refresh)return refresh
+ refresh=(async()=>{
+  const auth=Buffer.from(env.SOUNDCLOUD_CLIENT_ID+':'+env.SOUNDCLOUD_CLIENT_SECRET).toString('base64')
+  const {access_token,expires_in}=await curlJson('https://secure.soundcloud.com/oauth/token',{timeout:6000,headers:{Authorization:'Basic '+auth,'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=client_credentials'})
+  if(!access_token)throw Error('Token')
+  credential={token:access_token,until:Date.now()+Math.max(1,(Number(expires_in)||120)-60)*1000}
+  return access_token
+ })().finally(()=>{refresh=null})
+ return refresh
+}
+// Public archive metadata. Keep filenames and item identifiers separate.
+function archiveQuery(q){
+ const term=q.replace(/[^\p{L}\p{N} &-]/gu,' ').replace(/\s+/g,' ').trim().slice(0,85)
+ if(!term)return ''
+ const match=/^hip[- ]?hop$/i.test(term)?'(subject:"hip hop" OR subject:"hip-hop" OR subject:"instrumental hip hop")':'(subject:"'+term+'" OR creator:"'+term+'" OR title:"'+term+'")'
+ const lic='(licenseurl:http*creativecommons.org\\/licenses\\/by\\/* OR licenseurl:http*creativecommons.org\\/publicdomain\\/zero\\/*)'
+ return 'https://archive.org/advancedsearch.php?output=json&fl%5B%5D=identifier&rows=14&sort%5B%5D=downloads%20desc&q='+encodeURIComponent('mediatype:audio AND '+match+' AND '+lic)
+}
+function archiveLicense(v){
+ const lic=String(Array.isArray(v)?v[0]:v||'').trim().replace(/^http:/i,'https:')
+ return /^https:\/\/creativecommons\.org\/(?:licenses\/by\/[1-4]\.0|publicdomain\/zero\/1\.0)\/?$/i.test(lic)?lic:''
+}
+function archiveFiles(id,data){
+ if(!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,135}$/.test(id))return []
+ const m=data?.metadata,license=archiveLicense(m?.licenseurl)
+ if(!license||m.identifier!==id||m.mediatype!=='audio'||m['access-restricted-item']==='true'||m['access-restricted-item']===true||!Array.isArray(data.files))return []
+ const line=v=>String(Array.isArray(v)?v[0]||'':v||'').trim().slice(0,140)
+ return data.files.flatMap(f=>{
+  const name=f?.name
+  if(typeof name!=='string'||name.length>400||!/^.+\.mp3$/i.test(name)||name.split('/').some(p=>!p||p==='.'||p==='..')||/[\\\x00-\x1f]/.test(name)||f.private||f.restricted)return []
+  const artist=line(f.artist||f.creator||m.creator),title=line(f.title||name.replace(/\.mp3$/i,'').replace(/_/g,' '))
+  const size=Number(f.size),duration=String(f.length||0).split(':').reduce((n,x)=>60*n+Number(x),0)
+  if(!artist||!title||!(size>=350000&&size<=20000000)||!Number.isFinite(duration)||(duration&&(duration<50||duration>420))||/(?:^|\W)(?:preview|snippet|sample clip)(?:\W|$)/i.test(title))return []
+  if(/\b(?:rape|raped|execution|executions|cartel|mpregnant|porn|xxx|nazi|terrorist|suicide|kill|murder|gore|cp)\b/i.test(title+' '+artist))return []
+  const audio='https://archive.org/download/'+id+'/'+name.split('/').map(encodeURIComponent).join('/')
+  let hash=2166136261
+  for(const ch of audio)hash=Math.imul(hash^ch.charCodeAt(0),16777619)>>>0
+  return [{id:'ia'+hash.toString(16),artist,title,size,duration,audio,license,album:line(m.title)||artist,source:'https://archive.org/details/'+id,subject:line(m.subject)}]
+ }).slice(0,12)
+}
+async function archiveDiscover(q,ask){
+ const url=archiveQuery(q)
+ if(!url)return []
+ let meta
+ try{meta=await ask(url)}catch{meta=null}
+ let docs=meta?.response?.docs
+ if(!docs?.length){
+  const fallback=url.split('&q=')[0]+'&q='+encodeURIComponent('mediatype:audio AND subject:"'+q.replace(/[^\p{L}\p{N} -]/gu,' ').slice(0,85)+'" AND licenseurl:*')
+  docs=(await ask(fallback))?.response?.docs
+ }
+ if(!Array.isArray(docs))throw Error('archive search')
+ let found=[],ids=docs.map(x=>x.identifier).filter(x=>/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,135}$/.test(x)).slice(0,10)
+ async function worker(){
+  while(ids.length&&found.length<12){
+   const id=ids.shift()
+   try{
+    const files=archiveFiles(id,await ask('https://archive.org/metadata/'+id))
+    found.push(...files.slice(0,4))
+   }catch{}
+  }
+ }
+ await Promise.all([worker(),worker(),worker()])
+ return found.slice(0,16)
+}
+const streams=new Map()
+function approve(id,url,license){
+ if(!archiveLicense(license)||!/^https:\/\/(?:archive\.org\/download\/|(?:[a-z0-9-]+\.)?ccmixter\.org\/content\/|upload\.wikimedia\.org\/wikipedia\/commons\/)/i.test(url)||!/^[a-z0-9-]{3,48}$/i.test(id))return
+ streams.set(id,url)
+ if(streams.size>400)streams.delete(streams.keys().next().value)
+}
+async function archiveIndex(q){
+ const rows=await archiveDiscover(q,async url=>{
+  return curlJson(url,{timeout:6000,maxBytes:2500000})
+ })
+ for(const row of rows)approve(row.id,row.audio,row.license)
+ return [200,rows]
+}
+function indexAudio(id,result){
+ if(id==='mix'&&Array.isArray(result))for(const item of result){
+  const url=Array.isArray(item?.files)&&item.files.find(v=>/\.mp3(?:\?|$)/i.test(v.download_url||''))?.download_url
+  if(url)approve('ccm'+item.upload_id,url,item.license_url)
+ }
+ if(id==='open'&&Array.isArray(result?.results))for(const t of result.results)if(t?.url)approve('ov'+t.id,t.url,t.license_url)
+}
+async function provider(id,q){
+ if(id==='archive')return archiveIndex(q)
+ const term=encodeURIComponent(q),headers={}
+ let url
+ if(id==='audius')url='https://api.audius.co/v1/tracks/search?limit=16&app_name=GuapoMusic&query='+term
+ if(id==='open')url='https://api.openverse.org/v1/audio/?license=by,cc0&category=music&page_size=20&q='+term
+ if(id==='mix')url='https://ccmixter.org/api/query?f=json&lic=by&limit=15&search='+term
+ if(id==='youtube'&&config.youtube)url='https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=10&q='+term+'&key='+encodeURIComponent(env.YOUTUBE_API_KEY)
+ if(id==='soundcloud'&&config.soundcloud){
+  url='https://api.soundcloud.com/tracks?access=playable&limit=15&q='+term
+  headers.Authorization='OAuth '+await soundToken()
+ }
+ if(!url)return [404,{}]
+ const result=await curlJson(url,{headers,timeout:9500,maxBytes:2500000})
+ indexAudio(id,result);return [200,result]
+}
+async function media(n,req,res,checked){
+ const url=checked||'https://incompetech.com/music/royalty-free/mp3-royaltyfree/'+encodeURIComponent(tracks[n])+'.mp3'
+ const headers={}
+ if(/^bytes=\d+-\d*$/.test(req.headers.range||''))headers.Range=req.headers.range
+ const ac=new AbortController()
+ res.once('close',()=>ac.abort())
+ const response=await curl(url,{timeout:30000,maxBytes:24000000,range:req.headers.range||''})
+ if(![200,206].includes(response.status)||!/^audio\/|^application\/octet-stream/.test(response.type))throw Error('media')
+ const out={'Content-Type':'audio/mpeg','Cache-Control':'private, max-age=3600'}
+ if(response.range)out['content-range']=response.range
+ if(response.acceptRanges)out['accept-ranges']=response.acceptRanges
+ res.writeHead(response.status,out);res.end(response.body)
+}
+export async function handle(req,res){
+ function send(code,type,data){
+  if(res.headersSent)return res.destroy()
+  res.writeHead(code,{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'strict-origin-when-cross-origin'})
+  res.end(data)
+ }
+ const json=(code,d)=>send(code,'application/json',JSON.stringify(d))
+ try{
+  const host=String(req.headers.host||'').toLowerCase()
+  const localHost=['localhost:'+port,'127.0.0.1:'+port].includes(host)
+  const railwayHost=!!env.RAILWAY_PUBLIC_DOMAIN&&host===String(env.RAILWAY_PUBLIC_DOMAIN).toLowerCase()
+  if(req.method!=='GET'||(!localHost&&!railwayHost)||req.headers['sec-fetch-site']==='cross-site'&&req.headers['sec-fetch-dest']!=='document')return json(403,{})
+  const u=new URL(req.url,'http://localhost'),path=u.pathname
+  if(path==='/api/config')return json(200,config)
+  if(path.startsWith('/api/recording/')){
+   const url=streams.get(path.slice(15))
+   if(!url)return json(404,{})
+   return await media(null,req,res,url)
+  }
+  const audio=path.match(/^\/api\/audio\/km([0-9]|10)$/)
+  if(audio)return await media(+audio[1],req,res)
+  if(path.startsWith('/api/search/')){
+   const q=(u.searchParams.get('q')||'').trim()
+   if(!q||q.length>90)return json(400,{})
+   return json(...await provider(path.slice(12),q))
+  }
+  const file=path==='/'?'index.html':path.slice(1)
+  const type=Object.hasOwn(types,file)?types[file]:/^audio\/a[0-9a-f]{16}\.mp3$/.test(file)?'audio/mpeg':null
+  if(!type)return json(404,{})
+  const data=await readFile(new URL('public/'+file,import.meta.url))
+  send(200,type,data)
+ }catch(e){console.error('request failed',e?.stack||e);json(e.code==='ENOENT'?404:502,{error:'unavailable'})}
+}
+if(process.argv[1]===fileURLToPath(import.meta.url)){
+ const home='http://127.0.0.1:'+port+'/'
+ createServer(handle).listen(port,'0.0.0.0',()=>{
+  console.log('guapo music · '+home)
+  if(process.platform==='win32'&&process.argv.includes('--open'))spawn('explorer.exe',[home],{stdio:'ignore'}).on('error',()=>{})
+ })
+}
+
+export {archiveQuery,archiveFiles}
