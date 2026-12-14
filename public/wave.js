@@ -170,7 +170,7 @@ window.waveUI = (() => {
   const play=hero.querySelector('.heroPlay')
   play.innerHTML=icon(active&&loading?'close':active&&playing?'pause':'play')+label
   play.disabled=!track
-  hero.querySelector('.heroText').innerHTML=track?info(track):window.guapoPreferredArtistsBusy?'Подбираю треки…':'<span class="sub">Персональный микс</span>'
+  hero.querySelector('.heroText').innerHTML=track?info(track)+sonicMeta(track):window.guapoPreferredArtistsBusy?'Подбираю треки…':'<span class="sub">Персональный микс</span>'
  }
  function pressHero(){
   if(radio&&loading)return cancelLoading()
