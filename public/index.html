@@ -286,13 +286,13 @@ function mixerTrack(row,i){
 async function independentCatalog(epoch){
  const now=Date.now()
  if(now-audiusCatalogAt<20*60*1000)return
- const topics=['hip hop','russian rap','phonk','trap','r&b','russian rock','Miyagi']
+ const topics=['hip hop vocals','russian hip hop','phonk','trap','r&b vocals','russian rock vocals']
  const fetchAudius=async term=>{
   const url=hub.guapo?searchUrl('audius',term):provider+'/tracks/search?query='+encodeURIComponent(term)+'&limit=20&app_name=GuapoMusic'
   const data=await requestMedia(url,'json',11000)
   return (Array.isArray(data?.data)?data.data:[]).map(x=>{
    const t=audiusTrack(x)
-   if(t)t.genre=genre4([term,x.genre,x.mood].filter(Boolean).join(' '))
+   if(t)t.genre=genre4([term,x.genre,x.mood,x.tags].filter(Boolean).join(' '))
    return t
   }).filter(Boolean)
  }
@@ -313,14 +313,16 @@ async function independentCatalog(epoch){
  }
  // Display the first usable search as soon as it arrives, then batch the rest.
  let painted=false
+ audiusCatalogBusy=true
  const results=await Promise.allSettled(topics.map(async term=>{
   const tracks=await fetchAudius(term)
   if(design&&!painted&&tracks.length){painted=true;applyTracks(tracks);return []}
   return tracks
  }))
  applyTracks(results.flatMap(r=>r.status==='fulfilled'?r.value:[]))
+ audiusCatalogBusy=false
 }
-let musicMode='live',statusText='',online=[],audiusBusy=false,audiusError='',audioSearch='',requestNum=0,liveEpoch=0,catalogBusy=false,audiusCatalogAt=0,audiusLibrary=[]
+let musicMode='live',statusText='',online=[],audiusBusy=false,audiusError='',audioSearch='',requestNum=0,liveEpoch=0,catalogBusy=false,audiusCatalogBusy=false,audiusCatalogAt=0,audiusLibrary=[]
 const provider='https://api.audius.co/v1'
 const plain=(v,n=100)=>typeof v==='string'?v.replace(/[\x00-\x1f]/g,' ').slice(0,n).trim():''
 function https(v){
@@ -399,7 +401,7 @@ const topics5=['hip hop','trap','r&b','phonk','русский рэп','русс�
 const pool5=()=>[...downloads.values()].map(v=>v.track)
 function archiveTrack(x,i,q){
  if(!/^ia[a-f0-9]{1,8}$/.test(x?.id)||!archiveLicense(x.license)||!/^https:\/\/archive\.org\/download\//.test(x.audio)||!/^https:\/\/archive\.org\/details\//.test(x.source)||!plain(x.title)||!plain(x.artist))return
- return {...x,i,genre:genre4(q+' '+x.subject),remote:true,origin:'Internet Archive',sourceId:'archive',color:colors[i%8],key:null,bpm:0,energy:50}
+ return {...x,i,tags:plain(x.subject,1200),genre:genre4(q+' '+x.subject),remote:true,origin:'Internet Archive',sourceId:'archive',color:colors[i%8],key:null,bpm:0,energy:50}
 }
 async function archiveLook(q){
  let data=hub.archive?await requestMedia(searchUrl('archive',q),'json',26000):await limitTime(archiveDiscover(q,url=>requestMedia(url,'json',5500)),18000)
@@ -571,7 +573,8 @@ function openTrack(x,i,genre){
  if(!title||!artist||!audio||!source||!/^https:\/\/creativecommons\.org\/(licenses\/by\/[1-4]\.0|publicdomain\/zero\/1\.0)\/?$/i.test(license)||
  !['by','cc0'].includes(x.license)||! /^[a-f0-9-]{32,40}$/i.test(x.id)||!(duration>=50&&duration<=240)||x.mature||x.filesize>23000000)return null
  if(!['mp3','m4a','aac','ogg','wav','flac'].includes(String(x.filetype).toLowerCase()))return null
- return {id:'ov'+x.id,title,artist,genre,album:'Openverse · '+genre,audio,source,license,duration,i,origin:'Openverse',sourceId:'open',remote:true,energy:50,bpm:0,key:null,color:colors[i%8]}
+ const tags=Array.isArray(x.tags)?x.tags.map(v=>typeof v==='string'?v:v?.name).filter(Boolean).join(' '):plain(x.tags,1200)
+ return {id:'ov'+x.id,title,artist,tags,genre,album:'Openverse · '+genre,audio,source,license,duration,i,origin:'Openverse',sourceId:'open',remote:true,energy:50,bpm:0,key:null,color:colors[i%8]}
 }
 function insertSongs(items){
  const keys=new Set(songs.map(t=>(t.artist+' '+t.title).toLowerCase()))
@@ -622,7 +625,7 @@ function audiusTrack(x){
  let id=plain(x.id),slug=plain(x.permalink,260),title=plain(x.title),artist=plain(x.user?.name)
  let duration=Number(x.duration)
  if(!/^[a-z0-9_-]+$/i.test(id)||!/^\/[^/]/.test(slug)||slug.includes('\\')||!artist||!title||!Number.isFinite(duration)||duration<50||duration>900||x.is_streamable===false||x.is_delete||x.is_stream_gated||x.stream_conditions?.purchase||x.is_unlisted)return
- return {id:'au'+id,i:Number(x.track_id)||0,art:design?https(x.artwork?.['480x480']||x.artwork?.['150x150']):'',title,artist,album:plain(x.album?.title||x.album)||'Audius · '+artist,duration,source:'https://audius.co'+slug,origin:'Audius',sourceId:'audius',audio:provider+'/tracks/'+id+'/stream?app_name=GuapoMusic',remote:true,energy:50,bpm:0,key:null,genre:genre4([x.genre,x.mood,title].filter(Boolean).join(' '))}
+ return {id:'au'+id,i:Number(x.track_id)||0,art:design?https(x.artwork?.['480x480']||x.artwork?.['150x150']):'',title,artist,album:plain(x.album?.title||x.album)||'Audius · '+artist,duration,tags:plain(x.tags,1200),mood:plain(x.mood,120),playCount:Number(x.play_count)||0,favoriteCount:Number(x.favorite_count)||0,repostCount:Number(x.repost_count)||0,source:'https://audius.co'+slug,origin:'Audius',sourceId:'audius',audio:provider+'/tracks/'+id+'/stream?app_name=GuapoMusic',remote:true,energy:50,bpm:0,key:null,genre:genre4([x.genre,x.mood,x.tags,title].filter(Boolean).join(' '))}
 }
 async function getAudius(q=''){
  const epoch=++requestNum
@@ -1268,7 +1271,10 @@ function beginListen(direct=false,resume=null){
 function similarity(a,b){
  let tempo=a.bpm&&b.bpm?Math.abs(Math.log2(a.bpm/b.bpm)):.2
  tempo=Math.min(tempo,Math.abs(tempo-1))
- return .37*Number(a.genre===b.genre)+.22*Number(!a.demo&&!b.demo&&a.artist===b.artist)+.12*Number(a.album===b.album)+.16*Math.exp(-tempo*10)+.13*Math.exp(-Math.abs(a.energy-b.energy)/21)
+ const words=v=>new Set(cleanKey(v).split(' ').filter(x=>x.length>3)),ta=words(a.tags),tb=words(b.tags)
+ let overlap=0;for(const word of ta)if(tb.has(word))overlap+=1
+ const tagSimilarity=ta.size&&tb.size?overlap/(ta.size+tb.size-overlap):0
+ return .28*Number(a.genre===b.genre)+.16*Number(!a.demo&&!b.demo&&cleanKey(a.artist)===cleanKey(b.artist))+.08*Number(a.album===b.album)+.13*Math.exp(-tempo*10)+.1*Math.exp(-Math.abs(a.energy-b.energy)/21)+.25*tagSimilarity
 }
 function tasteModel(){
  const features=new Map(),now=Date.now(),seen=new Set(S.history)
@@ -1278,13 +1284,13 @@ function tasteModel(){
  for(let e of S.events){
   seen.add(e.id)
   let days=Math.max(0,now-e.ts)/86400000
-  add(e.id,({more:3,full:1,return:2.4,skip:-.65}[e.kind]||0)*2**(-days/45))
+  add(e.id,({more:4,full:1.6,return:2.8,skip:-2.2}[e.kind]||0)*2**(-days/45))
  }
  const ratings=new Map()
  for(const e of (S.signals||[]).filter(e=>e.kind==='like'||e.kind==='dislike').slice().sort((a,b)=>a.ts-b.ts))ratings.set(e.id,e)
  for(const e of ratings.values()){
   const days=Math.max(0,now-e.ts)/86400000
-  add(e.id,(e.kind==='like'?4:-4.5)*2**(-days/30))
+  add(e.id,(e.kind==='like'?6:-6)*2**(-days/30))
  }
  let seeds=[]
  for(let [id,total] of features){
@@ -1304,9 +1310,46 @@ const artistChoices=[
 function artistFit(t){
  const picks=(S.artists||[]).map(id=>artistChoices.find(a=>a[0]===id)).filter(Boolean)
  if(!picks.length)return 0
- const artist=cleanKey(t.artist),genres=new Set(picks.map(a=>a[2]))
- if(artist&&picks.some(a=>artist.includes(cleanKey(a[1]))||cleanKey(a[1]).includes(artist)))return 10
- return genres.has(t.genre)?0.8:0
+ const artist=cleanKey(t.artist),title=cleanKey(t.title)
+ for(const [,name] of picks){
+  const tokens=cleanKey(name).split(' ').filter(x=>x.length>2&&!['and','the'].includes(x))
+  if(tokens.length&&tokens.every(x=>artist.includes(x)))return 6.5
+  if(tokens.length&&tokens.every(x=>title.includes(x)))return 4.5
+ }
+ return picks.some(a=>a[2]===t.genre)?0.2:0
+}
+function instrumentalCandidate(t){
+ const title=cleanKey(t.title),tags=cleanKey(t.tags),meta=title+' '+tags
+ const vocal=/\b(vocal|vocals|lyrics|singer|rap|rapper|feat|ft|verse|voice)\b|вокал|текст|рэп/.test(meta)
+ const sales=/\b(type beat|free beat|beat for sale|beat for lease|buy this beat|lease this beat|drum kit|loop pack|sample pack)\b|купить бит|бит на продажу/.test(meta)
+ const instrumental=/\b(instrumental|instrumental version|beat only|karaoke|acapella)\b|инструментал|минус|караоке|без вокала/.test(meta)
+ const beatTag=tags.split(' ').some(x=>['beat','beats','instrumental','instrumentalhiphop','trapbeat','typebeat'].includes(x))
+ return sales||(!vocal&&(instrumental||beatTag))
+}
+function backedByUser(t){
+ return S.fav.includes(t.id)||(S.signals||[]).some(e=>e.id===t.id&&e.kind==='like')||S.lists.some(p=>p.ids.includes(t.id))||S.events.some(e=>e.id===t.id&&['more','full','return'].includes(e.kind))
+}
+function recommendationQuality(t){
+ const text=cleanKey([t.title,t.tags,t.mood].join(' '))
+ let score=0
+ if(instrumentalCandidate(t))score-=6
+ if(/\b(type beat|free beat|beat for sale|beat for lease|buy this beat|loop pack|drum kit|sample pack|karaoke|demo|snippet|preview)\b/.test(text))score-=5
+ if(/\b(vocal|vocals|lyrics|singer|feat|ft|verse)\b|рэп|вокал/.test(text))score+=.8
+ if(t.duration>=130&&t.duration<=420)score+=.45
+ else if(t.duration<95)score-=2.2
+ else if(t.duration>600)score-=1.4
+ const plays=Math.max(0,Number(t.playCount)||0),favorites=Math.max(0,Number(t.favoriteCount)||0),reposts=Math.max(0,Number(t.repostCount)||0)
+ score+=Math.min(.8,Math.log1p(plays)/Math.log1p(50000)*.8)
+ score+=Math.min(.7,Math.log1p(favorites+reposts)/Math.log1p(1200)*.7)
+ if(plays>0)score+=Math.min(.45,((favorites+reposts*.5)/(plays+1000))*20)
+ return score
+}
+function autoDJEligible(t){
+ if(musicMode!=='live')return true
+ if(t.demo||['Incompetech','MDN'].includes(t.origin))return false
+ if(['open','archive'].includes(t.sourceId)&&!backedByUser(t))return false
+ if(t.duration&&t.duration<90)return false
+ return !instrumentalCandidate(t)||backedByUser(t)
 }
 let preferredArtistEpoch=0
 async function loadPreferredArtists(ids=S.artists){
@@ -1449,7 +1492,7 @@ function heroSection(mark){
  <div class="switches">${button('studio',icon('slope')+(S.flow?curves[S.flow]:'Эволюция'),'st '+(S.flow?'selected':''))}${button('period',icon('clock')+(filtered?periods[windows.indexOf(S.windowDays)]:'Без повторов'),'st '+(filtered?'selected':''))}${button('dj',icon('dj')+'Auto DJ','st')}</div>`
 }
 function waveList(count=9,from=null,ignoreBlocked=false){
- let bank=songs.filter(t=>(musicMode!=='live'||!t.demo)&&!hidden(t)&&!restricted(t)&&(!from||t.id!==from.id)&&(ignoreBlocked||!blocked.has(t.id)))
+ let bank=songs.filter(t=>(musicMode!=='live'||!t.demo)&&autoDJEligible(t)&&!hidden(t)&&!restricted(t)&&(!from||t.id!==from.id)&&(ignoreBlocked||!blocked.has(t.id)))
  if(!bank.length)return []
  const {seeds,fresh,seen}=tasteModel()
  const discover=from&&radio&&waveTurn%[7,3,2][S.explore]===0
@@ -1471,7 +1514,7 @@ function waveList(count=9,from=null,ignoreBlocked=false){
   let energy=Number.isFinite(t.energy)?t.energy:50
   let mood=1-Math.abs(energy-target(radio?waveTurn:0))/100
   let hints=S.styles.includes(t.genre)?1:0
-  let score=(downloads.has(t.id)?2.5:0)+signalScore(t)+artistFit(t)+2.35*taste+.19*direct+.49*here+(S.flow?4.7:1.12)*mood+1.45*hints
+  let score=(downloads.has(t.id)?2.5:0)+signalScore(t)+artistFit(t)+recommendationQuality(t)+2.35*taste+.19*direct+.49*here+(S.flow?4.7:1.12)*mood+1.45*hints
   if(vibe)score+=8*texture(t,vibe)
   if(S.explore===0)score+=familiar?1.7:0
   if(S.explore===2)score+=familiar?-1.5:1.55
@@ -1481,7 +1524,7 @@ function waveList(count=9,from=null,ignoreBlocked=false){
   if(hist.slice(0,2).some(id=>{let b=find(id);return b.album===t.album||(!t.demo&&t.artist===b.artist)}))score-=.82
   const reason=downloads.has(t.id)?'Загружено · '+t.genre:vibe?'По звучанию «'+vibe.title+'»':fav(t)?'Из твоего избранного':S.lists.some(p=>p.ids.includes(t.id))?'Из твоих плейлистов':S.events.some(e=>e.id===t.id&&e.kind==='more')?'Ты попросил больше похожего':direct>=2?'Ты уже слушал этот трек':hints?'Выбран жанр «'+t.genre+'»':near&&closest>.35?'Похож на «'+near.title+'»':!familiar&&seeds.length?'Открытие из жанра «'+t.genre+'»':'Подходит по энергии · '+t.genre
   const jitter=rand(95271+t.i*712483+waveTurn*23671+Math.floor(Date.now()/86400000)*77)()
-  return {t,score:score+jitter*.33,reason}
+  return {t,score:score+jitter*.08,reason}
  })
  const out=[]
  let prev=from
@@ -1493,8 +1536,8 @@ function waveList(count=9,from=null,ignoreBlocked=false){
   out.push(winner);graded.splice(graded.indexOf(winner),1)
   prev=winner.t
   for(let a of graded){
-   if(a.t.genre===prev.genre)a.score-=.39
-   if(a.t.album===prev.album||(!a.t.demo&&a.t.artist===prev.artist))a.score-=1.28
+   if(a.t.genre===prev.genre)a.score-=.52
+   if(a.t.album===prev.album||(!a.t.demo&&cleanKey(a.t.artist)===cleanKey(prev.artist)))a.score-=2.2
   }
  }
  return out
@@ -1504,7 +1547,7 @@ function waveStart(){
  if(loading){close();expand(true);return}
  if(radio&&(d||stream||youtubeEmbeddedTrack)){close();if(!playing)toggle();expand(true);return}
  blocked.clear();let winner=waveList(1)[0]
- if(!winner){sheet(S.windowDays?'studio':'wave');notify(S.windowDays?'Все доступные треки уже звучали. Сократи период.':'Верни хотя бы один трек в микс');return}
+ if(!winner){if(musicMode==='live'&&(audiusCatalogBusy||catalogBusy||window.guapoPreferredArtistsBusy)){notify('Ищу подходящие песни в каталоге. Почерк включится, когда они загрузятся.');expandMusic();return}sheet(S.windowDays?'studio':'wave');notify(S.windowDays?'Все доступные треки уже звучали. Сократи период.':'В каталоге пока нет подходящих песен. Попробуй позже или выбери свои файлы.');return}
  radio=true;queue=[];pin=null;why=winner.reason;close();start(winner.t);expand(true)
 }
 function wavePanel(){
@@ -1646,7 +1689,7 @@ function convert4(id,data,q){
   try{
    if(id==='open')return openTrack(x,songs.length+i,genre4([q,x.title,...(x.tags||[]).map(t=>t.name)].join(' ')))||[]
    if(id==='mix'){const t=mixerTrack(x,songs.length+i);if(t)t.genre=genre4(q+' '+x.upload_tags);return t||[]}
-   if(id==='audius'){const t=audiusTrack(x);if(t)t.genre=genre4(x.genre||q);return t||[]}
+   if(id==='audius'){const t=audiusTrack(x);if(t)t.genre=genre4([q,x.genre,x.mood,x.tags].filter(Boolean).join(' '));return t||[]}
    return linkedTrack(x,id)||[]
   }catch{return []}
  })
@@ -1751,11 +1794,11 @@ function signalScore(t){
  for(const e of (S.signals||[]).filter(e=>e.kind==='like'||e.kind==='dislike').slice().sort((a,b)=>a.ts-b.ts))ratings.set(e.id,e)
  for(const e of ratings.values()){
   const amount=(e.kind==='like'?1:-1)*2**(-Math.max(0,Date.now()-e.ts)/(30*DAY))
-  if(e.id===t.id)score+=2.8*amount
-  if(e.artist&&e.artist===cleanKey(t.artist))score+=2.6*amount
-  else if(e.genre!=='Музыка'&&t.genre===e.genre)score+=.75*amount
+  if(e.id===t.id)score+=5.5*amount
+  if(e.artist&&e.artist===cleanKey(t.artist))score+=1.8*amount
+  else if(e.genre!=='Музыка'&&t.genre===e.genre)score+=.35*amount
  }
- return clamp(score,-6,3)
+ return clamp(score,-10,9)
 }
 function hit4(t){
  if(!t)return

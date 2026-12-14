@@ -50,7 +50,7 @@ window.waveUI = (() => {
   $('.listen').innerHTML=icon(active&&playing?'sound':'play')+caption
   const artistShelf=$('#artistShelf'),picked=(S.artists||[]).map(id=>artistChoices.find(a=>a[0]===id)).filter(Boolean)
   if(artistShelf){
-   const matches=songs.filter(t=>artistFit(t)>=10),key=picked.map(a=>a[0]).join(',')+'|'+matches.slice(0,8).map(t=>t.id).join(',')
+   const matches=songs.filter(t=>artistFit(t)>=4),key=picked.map(a=>a[0]).join(',')+'|'+matches.slice(0,8).map(t=>t.id).join(',')
    if(artistShelf.dataset.key!==key){
     artistShelf.dataset.key=key
     artistShelf.innerHTML=picked.length?'<div class="sectionHead"><h2>Твои артисты</h2><button class="artistEdit" data-a="artistSetup">Изменить</button></div><div class="artistChips">'+picked.map(([id,name])=>'<button class="artistChip" data-a="artistSearch:'+id+'">'+esc(name)+'<span>↗</span></button>').join('')+'</div>'+(matches.length?section('Нашёл для тебя',matches,'all'):'<p class="artistEmpty">'+(window.guapoPreferredArtistsBusy?'Ищу доступные треки этих артистов в открытом каталоге.':'Пока нет доступных треков этих артистов в каталоге. Нажми на имя, чтобы открыть поиск.')+'</p>'):'<div class="artistEmpty artistEmptySetup"><span>Подбор пока без артистов</span><button data-a="artistSetup">Выбрать артистов</button></div>'
