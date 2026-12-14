@@ -93,6 +93,12 @@ footer{padding:0;height:auto;border:0;background:#131315;border-top:1px solid #f
 .deck .art,.youtubeInlineVideo{border-radius:18px;box-shadow:0 18px 48px #0005}
 .deck .spread .copy strong{font-weight:770;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.19}
 .deck .copy small{color:#ccc}
+.ratings{display:flex;gap:8px;margin:12px 0 2px}
+.rate{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:0 13px;border:1px solid #ffffff19;border-radius:22px;background:#ffffff09;color:#d0d0d3;font:650 13px Manrope,system-ui,sans-serif;transition:background .18s,color .18s,border-color .18s,transform .18s}
+.rate svg{width:17px;height:17px;flex:none}
+.rate.selected{color:#10110a;background:var(--signal);border-color:var(--signal)}
+.rate.rejected{color:#fff;background:#b54c52;border-color:#b54c52}
+.rate:active{transform:scale(.97)}
 .deck .controls{justify-content:center;gap:clamp(26px,5vw,62px)}
 .deck .controls .go,#full .controls .go{background:var(--signal);color:#101010;width:72px;height:72px}
 .deck .controls .icon{width:50px;height:50px}

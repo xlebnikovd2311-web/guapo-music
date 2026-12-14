@@ -82,6 +82,13 @@ window.waveUI = (() => {
    (canSave(t)&&!downloads.has(t.id)?button('saveResult','Загрузить'):'')+
    (candidate4(t)&&!t.demo&&!isReady(t)?button('inspectResult','Проверить для DJ'):'')+'</div>'
  }
+ function ratings(){
+  if(!radio)return ''
+  const state=rating4(cur)
+  return '<div class="ratings" aria-label="Оценка трека">'+
+   '<button class="rate '+(state==='like'?'selected':'')+'" data-a="rateUp:'+esc(cur.id)+'" aria-pressed="'+(state==='like')+'">'+icon('thumbUp')+' Нравится</button>'+
+   '<button class="rate '+(state==='dislike'?'rejected':'')+'" data-a="rateDown:'+esc(cur.id)+'" aria-pressed="'+(state==='dislike')+'">'+icon('thumbDown')+' Не нравится</button></div>'
+ }
  function mini(){
   const volume=muted?0:Math.round(S.level*100)
   $('footer').innerHTML='<div class="mini"><button class="line" data-a="open">'+pic(cur)+info(cur)+'</button>'+heart(cur)+
@@ -105,13 +112,13 @@ window.waveUI = (() => {
   root.classList.toggle('youtubeEmbedded',video)
   // Reusing the frame preserves playback when the player is collapsed.
   if(video&&$('#youtubeInlineFrame')?.dataset.track===cur.id){
-   syncPlayback();progress(true);return
+   syncPlayback();syncRatings();progress(true);return
   }
   const cover=esc(cur.art||art(cur)),incoming=other?esc(other.t.art||art(other.t)):''
   const visual=video?youtubeInlineVideo(cur):'<div class="art" style="background-image:url('+art(cur)+')"><img src="'+cover+'" alt="">'+(other?'<img class="nextArt" alt="" src="'+incoming+'">':'')+'</div>'
   const label=radio?'Почерк':video?'YouTube':(cur.origin||'Guapo Music')
   const head='<div class="spread">'+btn('shrink','down','Свернуть')+button(radio?'wave':'queue',esc(label)+icon('down'),'label')+btn('more:'+cur.id,'more','Действия')+'</div>'
-  const detail='<div><div class="spread">'+info(cur)+heart(cur)+'</div>'+(loading?'<small id="waitText" role="status">Загрузка…</small>':transportState())+'</div>'
+  const detail='<div><div class="spread">'+info(cur)+heart(cur)+'</div>'+ratings()+(loading?'<small id="waitText" role="status">Загрузка…</small>':transportState())+'</div>'
   const wave='<div><canvas class="wave" width="840" height="90" tabindex="0" role="slider" aria-label="Позиция" aria-valuemin="0"></canvas><div class="spread times"><span id="time"></span><span id="endTime"></span></div></div>'
   const controls='<div class="controls">'+btn('prev','prev','Назад')+playBtn('go')+btn('next','next','Далее')+'</div>'
   const tools='<div class="spread tools">'+button('soundTools',icon('eq')+' Звук','')+button('queue',icon('queue')+' Очередь','')+'</div>'
@@ -133,6 +140,15 @@ window.waveUI = (() => {
   document.querySelectorAll('button[data-a="toggle"]').forEach(b=>{
    b.innerHTML=icon(playing?'pause':'play');b.setAttribute('aria-label',playing?'Пауза':'Играть')
   })
+ }
+ function syncRatings(){
+  const state=rating4(cur)
+  for(const node of document.querySelectorAll('.ratings .rate')){
+   const active=node.dataset.a===('rateUp:'+cur.id)?state==='like':state==='dislike'
+   node.classList.toggle('selected',active&&state==='like')
+   node.classList.toggle('rejected',active&&state==='dislike')
+   node.setAttribute('aria-pressed',String(active))
+  }
  }
  function onVideoMessage(e){
   if(!youtubeEmbeddedTrack||e.origin!==ytOrigin||e.source!==$('#youtubeInlineFrame')?.contentWindow)return
