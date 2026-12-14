@@ -1293,6 +1293,21 @@ function tasteModel(){
  const fresh=session.filter(e=>now-e.ts<45*60000&&find(e.id)&&!hidden(find(e.id))).slice(0,6)
  return {seeds,fresh,seen}
 }
+const artistChoices=[
+ ['miyagi','Miyagi & Andy Panda','Хип-хоп'],['skriptonit','Скриптонит','Хип-хоп'],['basta','Баста','Хип-хоп'],['oxxxymiron','Oxxxymiron','Хип-хоп'],
+ ['kizaru','Кизару','Трэп'],['pharaoh','PHARAOH','Хип-хоп'],['lsp','ЛСП','Хип-хоп'],['atl','ATL','Хип-хоп'],
+ ['boulevard','Boulevard Depo','Хип-хоп'],['bigbaby','Big Baby Tape','Трэп'],['friendly','Friendly Thug 52 Ngg','Трэп'],['markul','Markul','Хип-хоп'],
+ ['noizemc','Noize MC','Хип-хоп'],['husky','Хаски','Хип-хоп'],['maxkorzh','Макс Корж','Хип-хоп'],['face','FACE','Хип-хоп'],
+ ['drake','Drake','R&B'],['weeknd','The Weeknd','R&B'],['kendrick','Kendrick Lamar','Хип-хоп'],['eminem','Eminem','Хип-хоп'],
+ ['travis','Travis Scott','Трэп'],['playboi','Playboi Carti','Трэп'],['lilpeep','Lil Peep','Хип-хоп'],['nightlovell','Night Lovell','Фонк']
+]
+function artistFit(t){
+ const picks=(S.artists||[]).map(id=>artistChoices.find(a=>a[0]===id)).filter(Boolean)
+ if(!picks.length)return 0
+ const artist=cleanKey(t.artist),genres=new Set(picks.map(a=>a[2]))
+ if(artist&&picks.some(a=>artist.includes(cleanKey(a[1]))||cleanKey(a[1]).includes(artist)))return 4.2
+ return genres.has(t.genre)?0.8:0
+}
 const features=[[77,12,34,77,51,56,38],[87,17,14,19,20,44,14],[32,58,84,80,94,16,57],[55,49,51,54,18,68,15],[69,17,47,74,66,13,17],[96,3,7,9,25,12,28],[12,89,91,92,84,22,64],[75,29,31,25,12,77,18],[38,83,49,86,39,21,34],[100,0,0,2,15,29,16],[59,47,47,47,71,42,57],[52,63,45,42,5,42,10],[59,36,49,82,62,47,30],[93,5,12,20,30,49,40],[30,61,83,78,87,32,57],[63,46,38,38,9,100,8],[52,44,56,88,61,25,30],[86,9,24,22,44,53,7],[40,57,72,64,100,34,57],[76,24,32,26,12,48,9],[47,48,61,99,65,77,26],[51,71,41,44,30,62,28],[51,37,67,60,88,13,57],[91,0,23,5,11,29,0],[52,52,51,84,54,27,28],[60,59,33,38,30,79,5],[0,100,100,100,88,0,65],[93,4,14,0,0,39,7],[83,4,30,65,48,37,31],[59,62,33,37,28,61,26],[40,55,72,63,86,25,100],[87,13,19,8,8,48,16]]
 
 const DAY=86400000,curves=['Ровно','Разгон','Пик','Выдох'],windows=[0,1,7,30],periods=['Выкл.','Сутки','Неделя','30 дней']
@@ -1429,7 +1444,7 @@ function waveList(count=9,from=null,ignoreBlocked=false){
   let energy=Number.isFinite(t.energy)?t.energy:50
   let mood=1-Math.abs(energy-target(radio?waveTurn:0))/100
   let hints=S.styles.includes(t.genre)?1:0
-  let score=(downloads.has(t.id)?2.5:0)+signalScore(t)+2.35*taste+.19*direct+.49*here+(S.flow?4.7:1.12)*mood+1.45*hints
+  let score=(downloads.has(t.id)?2.5:0)+signalScore(t)+artistFit(t)+2.35*taste+.19*direct+.49*here+(S.flow?4.7:1.12)*mood+1.45*hints
   if(vibe)score+=8*texture(t,vibe)
   if(S.explore===0)score+=familiar?1.7:0
   if(S.explore===2)score+=familiar?-1.5:1.55
@@ -1476,7 +1491,12 @@ function wavePanel(){
 function leaveWave(){vibe=null;flowIndex=0;radio=false;why='';recentWave=[];waveTurn=0;waveCycle.clear()}
 function changeWave(){save();if(radio)replan();if(tab==='home'&&!collection)renderMain();if(panel==='wave')sheet('wave')}
 function skip(user=true){
- if(loading){cancelLoading();let t=choose()?.t;if(t)start(t);return}
+ if(loading){
+  // Reserve the track being left before recalculating. It has not reached
+  // beginListen() yet, so otherwise a rapid second skip can pick it again.
+  if(radio&&cur){waveCycle.add(cur.id);recentWave=[cur.id,...recentWave.filter(id=>id!==cur.id)].slice(0,16)}
+  cancelLoading();let t=choose()?.t;if(t)start(t);return
+ }
  if(!d){const candidate=choose()?.t;if(candidate){start(candidate)}else notify('Нет доступных треков');return}
  capture()
  if(user&&listen&&!listen.done&&listen.seconds>=2&&listen.seconds<Math.min(18,d.t.duration*.25))logTaste(cur.id,'skip')
@@ -1489,6 +1509,7 @@ function skip(user=true){
 }
 
 function renderMain(){
+ if(design&&window.guapoTelegram?.needsOnboarding()){tab='home';collection=null}
  if(design){
   design.header()
   if(!collection&&tab==='home')return design.home()
@@ -1847,7 +1868,7 @@ function close(){
  }
 function update(){save();renderMain();renderPlayer()}
 function replan(){if(!other){resetPlan();if(playing)prepare()}save()}
-function nav(a){collection=null;tab=a;close();expand(false);renderMain();$('main').scrollTop=0;renderMini();syncTelegramBack()
+function nav(a){if(window.guapoTelegram?.needsOnboarding()&&a!=='home')return notify('Сначала выбери артистов для Почерка');collection=null;tab=a;close();expand(false);renderMain();$('main').scrollTop=0;renderMini();syncTelegramBack()
  if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)$('main').animate?.([{opacity:.55,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:225,easing:'ease-out'})}
 function expand(val){
  let was=open
@@ -1933,6 +1954,23 @@ case 'vibe':catchVibe(t);break
  case 'topic':{let v=['Hip Hop','Trap','R&B','Phonk'][n];$('#aquery').value=v;getAudius(v);break}
  case 'listen':hit4(online[n]);break
  case 'sc':nav('sc');break
+ case 'artistPick':{
+  let picks=Array.isArray(S.artists)?S.artists.slice():[]
+  if(!picks.includes(k)&&picks.length>=8)return notify('Можно выбрать до восьми артистов')
+  S.artists=picks.includes(k)?picks.filter(id=>id!==k):[...picks,k]
+  const profile=window.guapoTelegram?.profile
+  if(profile)window.guapoTelegram.saveProfile({...profile,artists:S.artists.slice()})
+  renderMain();break
+ }
+ case 'finishSetup':case 'skipSetup':{
+  if(a==='finishSetup'&&S.artists.length<3)return notify('Выбери хотя бы трёх артистов')
+  const profile=window.guapoTelegram?.profile
+  if(profile)window.guapoTelegram.saveProfile({...profile,artists:S.artists.slice(),onboardingDone:true}).then(()=>{
+   document.body.classList.remove('artistWelcome');renderMain();notify('Почерк настроен')
+  })
+  else{document.body.classList.remove('artistWelcome');renderMain()}
+  break
+ }
  case 'waveStart':waveStart();break
  case 'leave':leaveWave();queue=[];replan();close();update();break
  case 'clearWave':sheet('clearWave');break
@@ -2028,6 +2066,9 @@ async function boot(){
  if(design)design.init()
  wireWindows()
  await limitTime(restore(),1800).catch(()=>{})
+ const telegramProfile=window.guapoTelegram?.loadProfile?await limitTime(window.guapoTelegram.loadProfile(),3000).catch(()=>null):null
+ if(telegramProfile)S.artists=telegramProfile.artists.slice()
+ if(!Array.isArray(S.artists))S.artists=[]
  if(!Number.isFinite(S.level))S.level=.85
  for(let k of ['fav','history','events','excluded','custom','lists','styles'])if(!Array.isArray(S[k]))S[k]=[]
  if(!Array.isArray(S.eq)||S.eq.length!==10||S.eq.some(n=>!Number.isFinite(n)))S.eq=flat()

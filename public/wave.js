@@ -31,6 +31,14 @@ window.waveUI = (() => {
  }
  function home(){
   const m=$('main'),recent=valid(S.history)
+  if(window.guapoTelegram?.needsOnboarding()){
+   const first=window.guapoTelegram.profile?.firstName
+   document.body.classList.add('artistWelcome')
+   const selected=new Set(S.artists||[])
+   m.innerHTML='<section class="artistIntro"><div class="eyebrow">НАСТРОИМ ПОЧЕРК</div><h1>'+(first?'Привет, '+esc(first):'Каких артистов ты слушаешь?')+'</h1><p>Выбери от трёх до восьми любимых артистов. Почерк учтёт их в первых рекомендациях.</p><div class="artistGrid">'+artistChoices.map(([id,name,genre])=>'<button class="artistChoice '+(selected.has(id)?'selected':'')+'" data-a="artistPick:'+id+'" aria-pressed="'+selected.has(id)+'"><span>'+esc(name)+'</span><small>'+esc(genre)+'</small></button>').join('')+'</div><div class="artistActions"><button class="primary" data-a="finishSetup" '+(selected.size<3?'disabled':'')+'>Начать слушать · '+selected.size+'/3</button><button class="skipSetup" data-a="skipSetup">Пока пропустить</button></div></section>'
+   return
+  }
+  document.body.classList.remove('artistWelcome')
   const active=radio&&(d||stream||youtubeEmbeddedTrack)
   const caption=active?(playing?'В плеер':'Продолжить'):'Слушать'
   // Preserve the artwork animation and horizontal scroll on catalogue updates.
