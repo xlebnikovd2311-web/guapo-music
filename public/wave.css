@@ -352,3 +352,144 @@ footer nav.bottomNav button.chosen{color:var(--signal)}
 }
 @media(max-width:359px){.heroCover{width:31%}.waveHeroContent{margin-left:calc(31% + 15px)}.heroEyebrow .eyebrow{font-size:9px}}
 @media(prefers-reduced-motion:no-preference){.heroBackdrop{transition:filter .6s ease,opacity .6s ease}.heroCover{transition:background-image .3s ease}.mini{transition:background .5s ease}}
+
+/* Minimal visual system across Guapo. */
+:root{--signal:#c7d0ac;--ink:#0c0d0d;--paper:#f1f1ed;--pad:clamp(20px,4vw,56px);--container:min(1160px,100% - var(--pad)*2)}
+html,body{background:#0b0c0c;color:#f1f1ef;font-weight:450;letter-spacing:-.012em}
+button{font-weight:500;transition:color .16s ease,background-color .16s ease,border-color .16s ease,opacity .16s ease,transform .16s ease}
+:focus-visible{outline:2px solid #c7d0ac;outline-offset:3px}
+#sidebar{width:var(--container);padding-top:calc(7px + var(--top))}
+#sidebar header{height:66px;grid-template-columns:1fr auto 1fr;border-bottom:1px solid #ffffff12}
+#sidebar .signature{font-size:21px;font-weight:720;letter-spacing:-.07em}
+#sidebar .signature svg{width:28px;height:24px;margin:4px 8px 0 0;color:#c7d0ac}
+#sidebar nav{gap:30px}
+#sidebar nav button{height:42px;font-size:13px;font-weight:550;color:#92938f}
+#sidebar .chosen{color:#f4f4ef}
+#sidebar .chosen:after{height:1px;width:100%;background:#c7d0ac}
+#sidebar .topTools{gap:6px}
+#sidebar .topTools button{width:36px;height:36px;color:#a6a7a3}
+main{height:calc(100dvh - 66px - var(--top));padding:20px max(var(--pad),(100% - 1160px)/2) 148px}
+h1,h2,.deck strong{font-weight:650;letter-spacing:-.045em}
+h1{font-size:28px}
+h2,.sectionHead h2{font-size:19px}
+.sectionHead{margin:27px 0 11px}
+.sectionHead button{color:#999a95;font-size:12px;font-weight:500}
+.waveHero{height:164px;margin:0 0 18px;padding:0;border-radius:0;background:#111212;box-shadow:none;border-bottom:1px solid #ffffff15}
+.waveHero:before{background:linear-gradient(90deg,#0b0c0c 0%,#0b0c0c74 48%,#0b0c0ccf 100%);backdrop-filter:none}
+.heroBackdrop{inset:-36px;filter:blur(34px) saturate(.72);opacity:.48;transform:scale(1.05)}
+.heroShade{background:linear-gradient(90deg,transparent 55%,#0b0c0c6b)}
+.heroCover{left:0;width:148px;border-radius:8px;box-shadow:none}
+.waveHeroContent{grid-template-columns:minmax(0,1fr) 42px;grid-template-rows:auto 1fr auto;gap:4px 14px;margin-left:168px;padding:8px 0}
+.heroEyebrow .eyebrow{font-size:9px;letter-spacing:.2em;color:#a9aa9f;font-weight:650}
+.heroTune{width:32px;height:32px;background:transparent;color:#a9aaa5}
+.heroTrack strong{font-size:17px;font-weight:620}
+.heroTrack small{font-size:12px;color:#a6a7a2}
+.heroPlay{width:38px;height:38px;border:0;border-radius:50%;background:#e8e9e3;color:#121313;box-shadow:none}
+.heroPlay svg{width:15px;height:15px}
+.heroHint{font-size:9px;color:#8f908c}
+.feedTabs{gap:23px;margin:0 0 7px;padding:0;border-bottom:1px solid #ffffff12}
+.feedTab{min-height:36px;font-size:12px;color:#858681}
+.feedTab.active{color:#eeeeea;font-weight:600}
+.feedTab.active:after{bottom:-1px;height:1px;background:#c7d0ac}
+.recommendRows{gap:0;margin:0 0 2px}
+.recommendRow{min-height:54px;gap:12px;border-bottom:1px solid #ffffff0b}
+.recommendRow>img{width:40px;height:40px;border-radius:5px}
+.recommendRow .copy strong{font-size:13px;font-weight:560}
+.recommendRow .copy small{font-size:11px;color:#858681}
+.recommendRow>svg{width:14px;height:14px;color:#777873}
+.chartRows{gap:0;margin-bottom:12px}
+.chartRow{gap:10px;min-height:55px;border-bottom:1px solid #ffffff0b}
+.chartRank{width:20px;color:#878883;font-size:12px;font-weight:500}
+.chartRow .line{gap:11px}
+.chartRow .line img{width:40px;height:40px;border-radius:5px}
+.chartRow .line .copy strong{font-size:13px;font-weight:560}
+.chartRow .line .copy small{font-size:11px;color:#858681}
+.chartStat{font-size:10px;color:#757670}
+.chartRow>.icon{width:28px;color:#82837d}
+.records{gap:0}
+#feedContent .sectionHead{margin:22px 0 9px}
+#feedContent .sectionHead h2{font-size:18px;font-weight:620}
+#feedContent .record{min-height:54px;border-bottom:1px solid #ffffff0b}
+#feedContent .record img{width:40px;height:40px;border-radius:5px}
+#feedContent .record .copy strong{font-size:13px;font-weight:560}
+#feedContent .record .copy small{font-size:11px;color:#858681}
+.authorShelf{gap:18px;padding-bottom:7px}
+.authorCard{flex-basis:68px;gap:5px}
+.authorPhoto{width:60px;height:60px;border-radius:50%;background:#191a19}
+.authorPhoto i{right:-2px;bottom:-1px;width:22px;height:22px;border:1px solid #0b0c0c;background:#dfe1d9}
+.authorPhoto i svg{width:10px;height:10px}
+.authorCard strong{font-size:10px;font-weight:520}
+.authorCard small{font-size:9px;color:#777873}
+.collectionGrid{gap:16px}
+.collectionArt{aspect-ratio:1.35;border-radius:7px;background:#171817;color:#bbbdb4}
+.genreCollection .collectionArt{background:linear-gradient(140deg,#34372e,#161716 80%)}
+.collectionCard strong{font-size:12px;font-weight:560}
+.collectionCard small{font-size:10px;color:#858681}
+.dailyCard{min-height:70px;padding:8px 0;border:0;border-bottom:1px solid #ffffff12;border-radius:0;background:transparent}
+.dailyArt{width:48px;height:48px;border-radius:5px}
+.dailyCopy b{font-size:13px;font-weight:560}
+.dailyCopy small{font-size:10px;color:#858681}
+.dailyGo{width:34px;height:34px;background:#e8e9e3;color:#151615}
+.dailyGo svg{width:14px;height:14px}
+.feedNote{font-size:11px;color:#858681}
+.artistChip,.genrePill,.feedTab,.heroLink{border-radius:4px}
+.artistChip{min-height:32px;background:#141515;border-color:#ffffff12;font-size:11px}
+.artistChip span{color:#bdc5a6}
+.chartHeader h1{font-size:32px;font-weight:650}
+#allLookup{padding:0 12px;border-radius:6px;background:#141515;border:1px solid #ffffff12}
+#searchbar{padding:14px 10px;font-size:14px}
+.libraryLinks{gap:0}
+.libraryLinks button,.emptyList{padding:15px 3px;border-radius:0;border-bottom:1px solid #ffffff12;background:transparent}
+.libraryLinks svg{color:#c3c6b5}
+.row{border-radius:0;border-bottom:1px solid #ffffff0c}
+.line img,.findRow .line img{width:44px;height:44px;border-radius:5px}
+footer{z-index:5;border:0;border-top:1px solid #ffffff15;background:#0d0e0ef2;backdrop-filter:blur(18px);padding:0 16px calc(5px + var(--bottom))}
+.mini{width:100%;height:62px;padding:5px 2px;gap:8px;border:0;border-radius:0;background:transparent;box-shadow:none}
+.mini .line{flex:1;gap:9px;min-width:0}
+.mini .line img{width:42px;height:42px;border-radius:5px}
+.mini .copy strong{font-size:12px;font-weight:560}
+.mini .copy small{font-size:10px;color:#8b8c87}
+.mini .heartBtn{width:34px}
+.mini .go{width:36px;height:36px;background:transparent;color:#f0f0eb}
+.mini .go svg{width:19px;height:19px}
+.mini .transport{gap:2px}
+footer nav.bottomNav{height:47px;margin:0 auto}
+footer nav.bottomNav button{height:44px;gap:3px;color:#777873;font-size:9px}
+footer nav.bottomNav button svg{width:19px;height:19px}
+footer nav.bottomNav button.chosen{color:#e8e9e3}
+footer nav.bottomNav button.chosen svg{color:#c7d0ac}
+#bar,.mini #bar{height:1px;background:#c7d0ac;box-shadow:none}
+#full{background:#0b0c0c}
+#full .back{opacity:.26;filter:blur(46px) saturate(.72)}
+.deck{max-width:510px;gap:clamp(12px,2vh,22px);padding-top:calc(12px + var(--top));padding-bottom:calc(15px + var(--bottom))}
+.deck .art{width:min(100%,42vh);border-radius:7px;box-shadow:none}
+.deck .controls .go,#full .controls .go{width:62px;height:62px;background:#e8e9e3;color:#111}
+.deck .controls .icon{width:44px;height:44px}
+.deck .spread.tools{border-color:#ffffff14}
+.deck .tools button{font-size:12px;color:#aaa9a1}
+.rate{border-radius:5px;background:transparent;border-color:#ffffff1a;color:#c3c3bd}
+.rate.selected{background:#c7d0ac;color:#111;border-color:#c7d0ac}
+.rate.rejected{background:#3a2929;color:#eee;border-color:#684444}
+aside{background:#141515;border-radius:10px 10px 0 0;padding:16px 18px calc(20px + var(--bottom))}
+aside .field,aside select{border-radius:5px;background:#202120}
+@media(max-width:939px){
+ #sidebar header{height:56px}
+ #sidebar .signature{font-size:19px}
+ #sidebar .signature svg{width:25px;height:22px}
+ #sidebar .topTools button{width:32px;height:32px}
+ #sidebar nav{display:none}
+ main{height:calc(100dvh - 56px - var(--top));padding:12px var(--pad) calc(123px + var(--bottom))}
+ .waveHero{height:clamp(140px,40vw,166px);margin-bottom:13px;border-radius:0}
+ .heroCover{left:0;width:min(36%,138px);border-radius:6px}
+ .waveHeroContent{grid-template-columns:minmax(0,1fr) 36px;margin-left:calc(min(36%,138px) + 13px);gap:2px 6px;padding:4px 0}
+ .heroTune{width:28px;height:28px}
+ .heroPlay{width:34px;height:34px}
+ .heroHint{font-size:8px}
+ .feedTabs{gap:19px;margin-bottom:5px}
+ footer{padding:0 12px calc(3px + var(--bottom))}
+ .mini{height:55px}
+ footer nav.bottomNav{height:43px}
+ footer nav.bottomNav button{height:41px}
+}
+@media(max-width:359px){.heroCover{width:33%}.waveHeroContent{margin-left:calc(33% + 10px)}.heroTrack strong{font-size:14px}.heroEyebrow .eyebrow{font-size:8px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
