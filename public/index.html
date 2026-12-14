@@ -1424,7 +1424,7 @@ function instrumentalCandidate(t){
  const vocal=/\b(vocal|vocals|lyrics|singer|rap|rapper|feat|ft|verse|voice)\b|вокал|текст|рэп/.test(meta)
  const sales=/\b(type beat|free beat|beat for sale|beat for lease|buy this beat|lease this beat|drum kit|loop pack|sample pack|typebeat|prod beat)\b|купить бит|бит на продажу|тайп бит|бит в стиле/.test(meta)
  const instrumental=/\b(instrumental|instrumental version|beat only|karaoke|acapella)\b|инструментал|минус|караоке|без вокала/.test(meta)
- const beatTag=tags.split(' ').some(x=>['beat','beats','instrumental','instrumentalhiphop','trapbeat','typebeat'].includes(x))
+ const beatTag=/\b(?:beat|beats|instrumental|typebeat|trapbeat)\b/.test(tags)||/\b(?:trap|rap|guitar|piano|melodic|drill|phonk|lofi|rnb|hip.?hop)\s+beat\b/.test(title)
  return sales||(!vocal&&(instrumental||beatTag))
 }
 function backedByUser(t){

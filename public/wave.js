@@ -60,9 +60,11 @@ window.waveUI = (() => {
  function eligible(){return songs.filter(t=>autoDJEligible(t)&&!hidden(t))}
  function cleanChartTrack(t){
   if(t.origin!=='Audius'||!t.id||t.duration<100||t.duration>720)return false
+  const plays=Number(t.playCount)||0,likes=Number(t.favoriteCount)||0,reposts=Number(t.repostCount)||0
+  if(plays<250&&likes+reposts<60)return false
   if(unsuitableMix(t)||instrumentalCandidate(t))return false
   const title=cleanKey(t.title)
-  if(/\b(?:remix|bootleg|edit|cover|version|mashup|live|slowed|speed up|reaction|type beat|instrumental|karaoke|snippet|preview)\b|ремикс|кавер|версия|замедлен|ускорен|минус/.test(title))return false
+  if(/\b(?:remix|bootleg|edit|cover|version|mashup|live|slowed|speed up|reaction|(?:type|trap|rap|guitar|piano|melodic|drill|phonk|lofi|rnb|hip.?hop) beats?|instrumental|karaoke|snippet|preview)\b|ремикс|кавер|версия|замедлен|ускорен|минус|бит/.test(title))return false
   if(/\b(?:official audio|official music video|music video|visualizer|lyrics)\b/.test(title))return false
   return true
  }
