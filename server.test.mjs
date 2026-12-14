@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {archiveQuery,archiveFiles,mediaResponse} from './server.mjs'
+import {archiveQuery,archiveFiles,mediaResponse,audioType} from './server.mjs'
 assert.match(archiveQuery('russian hip hop'),/advancedsearch\.php/)
 assert.equal(archiveQuery(''), '')
 const base={metadata:{identifier:'clean-item',mediatype:'audio',licenseurl:'https://creativecommons.org/licenses/by/4.0/',title:'Album',creator:'Artist'},files:[{name:'track.mp3',size:'3500000',length:'180',title:'Track',artist:'Artist'},{name:'private.mp3',size:'4000000',length:'180',private:true,title:'Leak',artist:'Artist'},{name:'violent.mp3',size:'3000000',length:'180',title:'Cartel executions',artist:'Artist'}]}
@@ -27,3 +27,7 @@ const partial=mediaResponse({status:206,body:song.subarray(5),range:'bytes 5-9/1
 assert.equal(partial.body.toString(),'56789')
 assert.equal(partial.headers['Content-Range'],'bytes 5-9/10')
 console.log('Audio range checks passed')
+assert.equal(audioType('application/octet-stream','https://example.org/a.MP3?x=3'),'audio/mpeg')
+assert.equal(audioType('audio/mp3','https://example.org/song'),'audio/mpeg')
+assert.equal(audioType('audio/mp4; codecs=mp4a','https://example.org/song'),'audio/mp4')
+assert.equal(audioType('application/octet-stream','https://example.org/song.ogg'),'audio/ogg')

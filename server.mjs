@@ -218,11 +218,18 @@ export function mediaResponse(response,range,contentType){
  headers['Content-Length']=body.length
  return {status,headers,body}
 }
+export function audioType(type,url){
+ const ext=new URL(url).pathname.split('.').pop().toLowerCase()
+ if(ext==='mp3'||/^audio\/(?:mp3|x-mp3|mpeg)\b/i.test(type))return 'audio/mpeg'
+ if(/^audio\/(?:mp4|webm|ogg|aac|wav|flac)\b/i.test(type))return type.split(';')[0]
+ if(['webm','ogg','aac','wav','flac'].includes(ext))return 'audio/'+ext
+ return 'audio/mp4'
+}
 async function media(n,req,res,checked,allowVideo=false){
  const url=checked||'https://incompetech.com/music/royalty-free/mp3-royaltyfree/'+encodeURIComponent(tracks[n])+'.mp3'
  const response=await curl(url,{timeout:30000,maxBytes:24000000,range:req.headers.range||''})
  if(![200,206].includes(response.status)||!/^audio\/|^application\/octet-stream/.test(response.type)&&!(allowVideo&&/^video\/mp4/i.test(response.type)))throw Error('media')
- const contentType=/^audio\/(?:mpeg|mp4|webm|ogg|aac|wav|flac)/i.test(response.type)?response.type.split(';')[0]:'audio/mp4'
+ const contentType=audioType(response.type,url)
  const out=mediaResponse(response,req.headers.range,contentType)
  res.writeHead(out.status,out.headers);res.end(out.body)
 }
