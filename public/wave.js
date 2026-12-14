@@ -58,9 +58,33 @@ window.waveUI = (() => {
    '<button class="record" data-a="listenSet:'+key+':'+t.id+'">'+pic(t)+info(t)+'</button>').join('')+'</div></section>'
  }
  function eligible(){return songs.filter(t=>autoDJEligible(t)&&!hidden(t))}
- function score(t){return Math.log1p(t.playCount||0)+2.2*Math.log1p(t.favoriteCount||0)+1.4*Math.log1p(t.repostCount||0)+recommendationQuality(t)}
+ function cleanChartTrack(t){
+  if(t.origin!=='Audius'||!t.id||t.duration<100||t.duration>720)return false
+  if(unsuitableMix(t)||instrumentalCandidate(t))return false
+  const title=cleanKey(t.title)
+  if(/\b(?:remix|bootleg|edit|cover|version|mashup|live|slowed|speed up|reaction|type beat|instrumental|karaoke|snippet|preview)\b|ремикс|кавер|версия|замедлен|ускорен|минус/.test(title))return false
+  if(/\b(?:official audio|official music video|music video|visualizer|lyrics)\b/.test(title))return false
+  return true
+ }
  function catalogChart(list){
-  return list.filter(t=>t.origin==='Audius').map(t=>({t,score:score(t)})).sort((a,b)=>b.score-a.score).map(x=>x.t)
+  const pool=list.filter(cleanChartTrack)
+  const ranked=pool.map(t=>{
+   const plays=Math.max(0,Number(t.playCount)||0)
+   const likes=Math.max(0,Number(t.favoriteCount)||0)
+   const reposts=Math.max(0,Number(t.repostCount)||0)
+   const age=t.releaseAt?Math.max(1,(Date.now()-Date.parse(t.releaseAt))/86400000):120
+   const velocity=Math.log1p(plays+likes*3+reposts*2)/Math.sqrt(age)
+   const quality=recommendationQuality(t)
+   return {t,score:velocity+quality*1.1}
+  }).sort((a,b)=>b.score-a.score)
+  const chosen=[],artists=new Set()
+  for(const entry of ranked){
+   const artist=cleanKey(entry.t.artist)
+   if(artists.has(artist))continue
+   chosen.push(entry);artists.add(artist)
+   if(chosen.length>=50)break
+  }
+  return chosen.map(x=>x.t)
  }
  function artists(chart){
   const people=new Map()

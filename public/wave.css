@@ -285,3 +285,27 @@ aside .row,#results .row{content-visibility:auto;contain-intrinsic-size:auto 67p
  .record:hover img,.people button:hover img{transform:translateY(-3px)}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* A little movement in the identity and the music surface, while keeping
+   the artwork transitions inexpensive on mobile GPUs. */
+.signature svg{transform-origin:50% 50%;animation:signatureBreathe 5.4s ease-in-out infinite}
+.signature svg rect{transform-box:fill-box;transform-origin:center;animation:signatureMeter 1.65s ease-in-out infinite alternate}
+.signature svg rect:nth-child(2){animation-delay:-.45s}
+.signature svg rect:nth-child(3){animation-delay:-.95s}
+.signature svg rect:nth-child(4){animation-delay:-.3s}
+.signature svg rect:nth-child(5){animation-delay:-.7s}
+@keyframes signatureBreathe{50%{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--signal),transparent 50%))}}
+@keyframes signatureMeter{to{scale:1 .64}}
+.sectionHead h2{animation:headingSettle .38s cubic-bezier(.2,.8,.2,1) both}
+@keyframes headingSettle{from{opacity:.55;transform:translateY(4px)}}
+.song{animation:rowArrive .32s cubic-bezier(.2,.8,.2,1) both}
+.song:nth-child(1){animation-delay:.025s}
+.song:nth-child(2){animation-delay:.05s}
+.song:nth-child(3){animation-delay:.075s}
+.song:nth-child(4){animation-delay:.1s}
+.song:nth-child(5){animation-delay:.125s}
+.tile img,.record img,.people img{transition:transform .32s cubic-bezier(.2,.8,.2,1),filter .32s,opacity .28s}
+@keyframes rowArrive{from{opacity:.35;transform:translateY(5px)}}
+@media(hover:hover){.song:hover .tile img{transform:scale(1.055);filter:saturate(1.12)}}
+@media(prefers-reduced-motion:reduce){
+ .signature svg,.signature svg rect,.song,.sectionHead h2{animation:none}
+}
