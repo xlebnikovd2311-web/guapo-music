@@ -2,6 +2,7 @@
 window.waveUI = (() => {
  const mixNames=['Hip-Hop','Trap','R&B','Phonk']
  const coverIds=[0,6,4,1]
+ const pitchNames=['До','До♯','Ре','Ре♯','Ми','Фа','Фа♯','Соль','Соль♯','Ля','Ля♯','Си']
  const pages=[['home','home','Главная'],['search','search','Поиск'],['chart','ranking','Чарт'],['lib','lib','Медиатека']]
  const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
   for(const entry of entries)entry.target.classList.toggle('paused',!entry.isIntersecting)
@@ -43,12 +44,18 @@ window.waveUI = (() => {
   if(index<0||!ids.length)return
   playSelection(find(ids[index]),ids.slice(index+1))
  }
+ function sonicMeta(t){
+  const values=[]
+  if(t.bpm)values.push(Math.round(t.bpm)+' BPM')
+  if(t.key!==null&&t.key!==undefined&&t.key!=='')values.push(typeof t.key==='number'?pitchNames[t.key%12]||'Тональность':String(t.key))
+  return values.length?'<span class="sonicMeta">'+values.map(v=>'<i>'+esc(v)+'</i>').join('')+'</span>':''
+ }
  function trackRows(key,list,{limit=list.length,ranked=false}={}){
   remember(key,list)
   return '<div class="songList">'+list.slice(0,limit).map((t,i)=>
    '<div class="song" data-song="'+esc(t.id)+'"><button class="line" data-a="listenSet:'+key+':'+esc(t.id)+'">'+
     (ranked?'<span class="rank">'+String(i+1).padStart(2,'0')+'</span>':'')+
-    '<span class="tile">'+pic(t)+bars+'</span>'+info(t)+'</button>'+
+    '<span class="tile">'+pic(t)+bars+'</span>'+info(t)+sonicMeta(t)+'</button>'+
     '<small class="length">'+(t.duration?fmt(t.duration):'')+'</small>'+btn('more:'+t.id,'more','Действия')+'</div>').join('')+'</div>'
  }
  function shelfView(title,key,list,action){
@@ -178,7 +185,10 @@ window.waveUI = (() => {
   const recent=valid(S.history)
   const picks=mix.filter(t=>t!==(radio&&(d||stream||loading)?cur:featured))
   if(!picks.length)picks.push(...mix)
-  const left=heading('В твоём вкусе',picks.length?'browse:taste':'')+(picks.length?trackRows('taste',picks,{limit:5}):empty())
+  remember('taste',picks)
+  const left=heading('В твоём звуке',picks.length?'browse:taste':'')+(picks.length?
+   '<div class="tasteGrid">'+picks.slice(0,4).map((t,i)=>'<button class="tasteCard tasteCard'+i+'" data-a="listenSet:taste:'+esc(t.id)+'">'+picture(t)+'<span class="tasteShade"></span><span class="tasteCopy"><small>'+esc(t.genre||'ПОДБОРКА')+'</small><strong>'+esc(displayTitle(t))+'</strong><span>'+esc(t.artist)+'</span>'+sonicMeta(t)+'</span><i class="tastePlay">'+icon('play')+'</i></button>').join('')+'</div>'
+   :empty())
   const right=chart.length?heading('Чарт','chart')+trackRows('top',chart.slice(0,50),{limit:5,ranked:true}):''
   replace($('#taste'),left)
   replace($('#top'),right)
@@ -197,15 +207,15 @@ window.waveUI = (() => {
    const first=window.guapoTelegram?.profile?.firstName
    document.body.classList.add('artistWelcome')
    const selected=new Set(S.artists||[])
-   m.innerHTML='<section class="artistIntro"><div class="eyebrow">НАСТРОИМ ПОЧЕРК</div><h1>'+(first?'Привет, '+esc(first):'Каких артистов ты слушаешь?')+'</h1><p>Выбери от трёх до восьми любимых артистов. Почерк учтёт их в первых рекомендациях.</p><div class="artistGrid">'+artistChoices.map(([id,name,genre])=>'<button class="artistChoice '+(selected.has(id)?'selected':'')+'" data-a="artistPick:'+id+'" aria-pressed="'+selected.has(id)+'"><span>'+esc(name)+'</span><small>'+esc(genre)+'</small></button>').join('')+'</div><div class="artistActions"><button class="primary" data-a="finishSetup" '+(selected.size<3?'disabled':'')+'>Начать слушать · '+selected.size+'/8</button><button class="skipSetup" data-a="skipSetup">Пока пропустить</button></div></section>'
+   m.innerHTML='<section class="artistIntro"><div class="eyebrow">НАСТРОИМ ПУЛЬС</div><h1>'+(first?'Привет, '+esc(first):'Каких артистов ты слушаешь?')+'</h1><p>Выбери от трёх до восьми любимых артистов. Пульс учтёт их в первых рекомендациях.</p><div class="artistGrid">'+artistChoices.map(([id,name,genre])=>'<button class="artistChoice '+(selected.has(id)?'selected':'')+'" data-a="artistPick:'+id+'" aria-pressed="'+selected.has(id)+'"><span>'+esc(name)+'</span><small>'+esc(genre)+'</small></button>').join('')+'</div><div class="artistActions"><button class="primary" data-a="finishSetup" '+(selected.size<3?'disabled':'')+'>Начать слушать · '+selected.size+'/8</button><button class="skipSetup" data-a="skipSetup">Пока пропустить</button></div></section>'
    return
   }
   document.body.classList.remove('artistWelcome')
   if(!$('#waveHome')){
    m.innerHTML='<div id="waveHome"><section id="waveHero">'+
     '<div class="atmosphere"></div><div class="vinyl" aria-hidden="true"><div class="labelArt"></div></div>'+
-    '<div class="heroCopy"><h1>Почерк</h1><div class="heroText"></div><div class="heroActions"><button class="heroPlay" data-a="pressHero"></button>'+
-    btn('wave','tune','Настроить Почерк','heroTune')+'</div></div></section>'+
+    '<div class="heroCopy"><h1><button class="waveTitle" type="button" data-a="pressHero" aria-label="Запустить Пульс">Пульс</button></h1><div class="heroText"></div><div class="heroActions"><button class="heroPlay" data-a="pressHero"></button>'+
+    btn('wave','tune','Настроить Пульс','heroTune')+'</div></div></section>'+
     '<div id="feedContent"><section id="taste"></section><div id="recent"></div><section id="top"></section><div id="newMusic"></div><div id="artists"></div><section id="seeds"></section></div></div>'
    observer?.observe($('#waveHero'))
   }
@@ -213,7 +223,7 @@ window.waveUI = (() => {
  }
  function browse(key){
   const ids=sets.get(key)||[]
-  if(ids.length)openCollection({name:key==='latest'?'Новые релизы':'В твоём вкусе',ids:ids.slice()})
+  if(ids.length)openCollection({name:key==='latest'?'Новые релизы':key==='taste'?'В твоём звуке':'В твоём вкусе',ids:ids.slice()})
  }
  function performer(t){
   if(!t)return
@@ -324,9 +334,10 @@ window.waveUI = (() => {
   }
   const cover=esc(cur.art||art(cur)),incoming=other?esc(other.t.art||art(other.t)):''
   const visual=video?youtubeInlineVideo(cur):'<div class="art" style="background-image:url('+art(cur)+')"><img src="'+cover+'" alt="">'+(other?'<img class="nextArt" alt="" src="'+incoming+'">':'')+'</div>'
-  const label=radio?'Почерк':video?'YouTube':(cur.origin||'Guapo Music')
+  const label=radio?'Пульс':video?'YouTube':(cur.origin||'Guapo Music')
   const head='<div class="spread">'+btn('shrink','down','Свернуть')+button(radio?'wave':'queue',esc(label)+icon('down'),'label')+btn('more:'+cur.id,'more','Действия')+'</div>'
-  const detail='<div><div class="spread">'+button('performer:'+cur.id,info(cur),'artistLink')+heart(cur)+'</div>'+ratings()+(loading?'<small id="waitText" role="status">Загрузка…</small>':transportState())+'</div>'
+  const sonic=[cur.bpm?Math.round(cur.bpm)+' BPM':'',cur.key!==null&&cur.key!==undefined?typeof cur.key==='number'?pitchNames[cur.key%12]:String(cur.key):''].filter(Boolean).join(' · ')
+  const detail='<div><div class="spread">'+button('performer:'+cur.id,info(cur),'artistLink')+heart(cur)+'</div>'+(sonic?'<div class="playerSonic">'+esc(sonic)+'</div>':'')+ratings()+(loading?'<small id="waitText" role="status">Загрузка…</small>':transportState())+'</div>'
   const wave='<div><canvas class="wave" width="840" height="90" tabindex="0" role="slider" aria-label="Позиция" aria-valuemin="0"></canvas><div class="spread times"><span id="time"></span><span id="endTime"></span></div></div>'
   const controls='<div class="controls">'+btn('prev','prev','Назад')+playBtn('go')+btn('next','next','Далее')+'</div>'
   const tools='<div class="spread tools">'+button('soundTools',icon('eq')+' Звук','')+button('dj',icon('dj')+' Auto DJ','')+button('queue',icon('queue')+' Очередь','')+'</div>'

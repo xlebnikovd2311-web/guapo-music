@@ -715,6 +715,52 @@ function playNative(t,auto=true){
 function nativeMarkup(t){
  return `<p class="sub">${esc(t.artist)} · Audius</p><audio id="nativePlayer" controls playsinline preload="none" style="width:100%"></audio><p id="nativeNotice" class="sub">Обычное воспроизведение без Auto DJ.</p><div class="chips">${button('pick','Выбрать MP3')}</div>`
 }
+const pitchNames=['До','До♯','Ре','Ре♯','Ми','Фа','Фа♯','Соль','Соль♯','Ля','Ля♯','Си']
+function estimateKey(buffer){
+ const source=buffer.getChannelData(0),rate=buffer.sampleRate,n=2048,real=new Float32Array(n),imag=new Float32Array(n)
+ const chroma=new Float64Array(12),hop=Math.max(n,Math.floor(rate*1.1))
+ let windows=0
+ for(let start=Math.floor(rate*.3);start+n<source.length&&windows<7;start+=hop,windows++){
+  for(let i=0;i<n;i++){real[i]=source[start+i]*(.5-.5*Math.cos(2*Math.PI*i/(n-1)));imag[i]=0}
+  for(let i=1,j=0;i<n;i++){
+   let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit
+   if(i<j){let x=real[i];real[i]=real[j];real[j]=x}
+  }
+  for(let len=2;len<=n;len<<=1){
+   const angle=-2*Math.PI/len,stepR=Math.cos(angle),stepI=Math.sin(angle)
+   for(let base=0;base<n;base+=len){
+    let wr=1,wi=0,half=len>>1
+    for(let k=0;k<half;k++){
+     let even=base+k,odd=even+half
+     let tr=wr*real[odd]-wi*imag[odd],ti=wr*imag[odd]+wi*real[odd]
+     real[odd]=real[even]-tr;imag[odd]=imag[even]-ti
+     real[even]+=tr;imag[even]+=ti
+     let next=wr*stepR-wi*stepI;wi=wr*stepI+wi*stepR;wr=next
+    }
+   }
+  }
+  for(let bin=3;bin<n/2;bin++){
+   const hz=bin*rate/n;if(hz<55||hz>1600)continue
+   const midi=Math.round(69+12*Math.log2(hz/440))
+   chroma[(midi%12+12)%12]+=Math.hypot(real[bin],imag[bin])
+  }
+ }
+ const profiles=[
+  [.171,.098,.137,.107,.194,.102,.131,.109,.131,.104,.129,.125],
+  [.15,.132,.157,.102,.105,.139,.108,.188,.107,.144,.103,.131]
+ ]
+ let best=null,second=-Infinity
+ for(let mode=0;mode<2;mode++)for(let root=0;root<12;root++){
+  let score=0
+  for(let i=0;i<12;i++)score+=chroma[(i+root)%12]*profiles[mode][i]
+  if(best&&score<=best.score){second=Math.max(second,score);continue}
+  if(best)second=Math.max(second,best.score)
+  best={root,mode,score}
+ }
+ const total=chroma.reduce((a,b)=>a+b,0)
+ if(!best||!total||best.score/total<.085||(best.score-second)/total<.002)return null
+ return pitchNames[best.root]+(best.mode?' мин':' маж')
+}
 function analyzeTrack(t,b){
  const a=b.getChannelData(0),hz=b.sampleRate,hop=Math.round(hz/100),n=Math.min(9000,Math.floor(a.length/hop))
  let flux=new Float32Array(n),last=0,power=0,ss=0
@@ -728,6 +774,7 @@ function analyzeTrack(t,b){
  if(v>high){high=v;best=lag}
  }
  t.bpm=ss&&high/ss>.13?Math.round(6000/best):0
+ t.key=estimateKey(b)
  t.energy=Math.round(clamp(10+260*Math.sqrt(power/Math.max(1,n*hop/4))+(t.bpm||90)*.22,5,100))
  t.duration=b.duration;t.stable=false
 }
@@ -1522,7 +1569,7 @@ function chart(){
 }
 function studioSheet(){
  const remaining=songs.filter(t=>!hidden(t)&&!restricted(t)&&!blocked.has(t.id)).length
- return `<div class="spread"><strong>Энергия сета</strong><small>${target(0)} → ${target(7)}%</small></div>${chart()}<div class="chips presets">${curves.map((v,i)=>button('flow:'+i,v,S.flow===i?'on':'')).join('')}</div><p class="sub">Цель на восемь треков. После восьмого уровень сохраняется. Работает в «Почерке» и сетах Club.</p>${range('energy','Базовая энергия',S.energy,0,100)}<h3>Без повторов</h3><div class="chips presets">${periods.map((v,i)=>button('noRepeat:'+windows[i],v,S.windowDays===windows[i]?'on':'')).join('')}</div><p class="sub">«Почерк» и автоматическое продолжение пропустят уже звучавшие песни. Доступно ${remaining} из ${songs.length}. Ручной выбор остаётся свободным.</p>${button('waveStart',icon('play')+(radio?' К миксу':' Запустить «Почерк»'),'primary')}`
+ return `<div class="spread"><strong>Энергия сета</strong><small>${target(0)} → ${target(7)}%</small></div>${chart()}<div class="chips presets">${curves.map((v,i)=>button('flow:'+i,v,S.flow===i?'on':'')).join('')}</div><p class="sub">Цель на восемь треков. После восьмого уровень сохраняется. Работает в «Пульсе» и сетах Club.</p>${range('energy','Базовая энергия',S.energy,0,100)}<h3>Без повторов</h3><div class="chips presets">${periods.map((v,i)=>button('noRepeat:'+windows[i],v,S.windowDays===windows[i]?'on':'')).join('')}</div><p class="sub">«Пульс» и автоматическое продолжение пропустят уже звучавшие песни. Доступно ${remaining} из ${songs.length}. Ручной выбор остаётся свободным.</p>${button('waveStart',icon('play')+(radio?' К миксу':' Запустить «Пульс»'),'primary')}`
 }
 function throwback(){
  let a=lost()
@@ -1600,8 +1647,8 @@ function liveMeter(time){
 
 function heroSection(mark){
  const active=radio&&(d||stream),filtered=S.windowDays
- return `<section class="feature" data-a="waveStart"><img class="portrait" draggable="false" src="${photos[0]}" alt="">${mark}<canvas id="ribbon" width="1000" height="360" aria-hidden="true"></canvas><div class="featureText"><div class="tag">${bars} ${active&&playing?'Сейчас звучит':'Персональный микс'}</div><h1><button type="button" class="waveTitle" aria-label="Запустить «Почерк»" data-a="waveStart">Почерк</button></h1>
- <div class="featureActions">${button('waveStart',icon(active&&playing?'sound':'play')+(active&&playing?' В плеер':active?' Продолжить':' Слушать'),'primary')}${btn('wave','eq','Настроить «Почерк»','round')}</div></div></section>
+ return `<section class="feature" data-a="waveStart"><img class="portrait" draggable="false" src="${photos[0]}" alt="">${mark}<canvas id="ribbon" width="1000" height="360" aria-hidden="true"></canvas><div class="featureText"><div class="tag">${bars} ${active&&playing?'Сейчас звучит':'Персональный микс'}</div><h1><button type="button" class="waveTitle" aria-label="Запустить «Пульс»" data-a="waveStart">Пульс</button></h1>
+ <div class="featureActions">${button('waveStart',icon(active&&playing?'sound':'play')+(active&&playing?' В плеер':active?' Продолжить':' Слушать'),'primary')}${btn('wave','eq','Настроить «Пульс»','round')}</div></div></section>
  <div class="switches">${button('studio',icon('slope')+(S.flow?curves[S.flow]:'Эволюция'),'st '+(S.flow?'selected':''))}${button('period',icon('clock')+(filtered?periods[windows.indexOf(S.windowDays)]:'Без повторов'),'st '+(filtered?'selected':''))}${button('dj',icon('dj')+'Auto DJ','st')}</div>`
 }
 function waveList(count=9,from=null,ignoreBlocked=false){
@@ -1685,12 +1732,12 @@ function waveStart(){
  if(loading)return
  if(radio&&(d||stream||youtubeEmbeddedTrack)){close();if(!playing)toggle();return}
  blocked.clear();let winner=waveList(1)[0]
- if(!winner){if(musicMode==='live'&&(audiusCatalogBusy||catalogBusy||window.guapoPreferredArtistsBusy)){notify('Ищу подходящие песни в каталоге. Почерк включится, когда они загрузятся.');expandMusic();return}sheet(S.windowDays?'studio':'wave');notify(S.windowDays?'Все доступные треки уже звучали. Сократи период.':'В каталоге пока нет подходящих песен. Попробуй позже или выбери свои файлы.');return}
+ if(!winner){if(musicMode==='live'&&(audiusCatalogBusy||catalogBusy||window.guapoPreferredArtistsBusy)){notify('Ищу подходящие песни в каталоге. Пульс включится, когда они загрузятся.');expandMusic();return}sheet(S.windowDays?'studio':'wave');notify(S.windowDays?'Все доступные треки уже звучали. Сократи период.':'В каталоге пока нет подходящих песен. Попробуй позже или выбери свои файлы.');return}
  radio=true;queue=[];pin=null;why=winner.reason;close();start(winner.t)
 }
 function wavePanel(){
  let styles=[...new Set(songs.map(t=>t.genre))],prefer=['Любимое','Баланс','Открытия']
- let intro=radio?`<div class="row"><div class="line">${pic(cur)}${info(cur)}</div>${heart(cur)}</div><p class="sub">${esc(why)}</p><div class="chips">${button('similar:'+cur.id,'Больше похожих')}${button('later','Не сейчас')}${button('exclude:'+cur.id,hidden(cur)?'Вернуть':'Скрыть трек')}</div>`:'<p class="sub">Отметь любимые жанры или сразу включи «Почерк». Избранное, плейлисты и дослушанные треки помогут с подбором.</p>'
+ let intro=radio?`<div class="row"><div class="line">${pic(cur)}${info(cur)}</div>${heart(cur)}</div><p class="sub">${esc(why)}</p><div class="chips">${button('similar:'+cur.id,'Больше похожих')}${button('later','Не сейчас')}${button('exclude:'+cur.id,hidden(cur)?'Вернуть':'Скрыть трек')}</div>`:'<p class="sub">Отметь любимые жанры или сразу включи «Пульс». Избранное, плейлисты и дослушанные треки помогут с подбором.</p>'
  let options=prefer.map((v,i)=>button('explore:'+i,v,S.explore===i?'on':'')).join('')
  let styleButtons=styles.map((v,i)=>button('style:'+i,esc(v),S.styles.includes(v)?'on':'')).join('')
  let list=valid(S.excluded)
@@ -2042,7 +2089,7 @@ function draw(){
  mixButton.classList.toggle('live',!!other);mixButton.disabled=!!other||loading||!!stream||streamOnly.has(plan?.t?.id)
  mixButton.style.setProperty('--fill',Math.round(f*100)+'%')
  mixLabel.textContent=stream||streamOnly.has(plan?.t?.id)?'Без сведения':other?'Переход '+Math.round(100*f)+'%':quick?'Подготовка…':'Свести сейчас'
- $('#now').textContent=loading?'Подготовка…':other?'→ '+other.t.title:radio?(vibe?'Вайб · '+vibe.title+'  ⌄':'Почерк  ⌄'):'Auto DJ · '+S.mode
+ $('#now').textContent=loading?'Подготовка…':other?'→ '+other.t.title:radio?(vibe?'Вайб · '+vibe.title+'  ⌄':'Пульс  ⌄'):'Auto DJ · '+S.mode
  let canvas=$('.wave'),c=canvas.getContext('2d');canvas.setAttribute('aria-valuenow',Math.round(pos));c.clearRect(0,0,720,100)
  for(let i=0;i<100;i++){let h=8+Math.min(89,(d?.wave[cur.demo?i*4%100:i]||.085)*85);c.fillStyle=i/100<pct?'#ddff62':'#ffffff63';c.fillRect(7.2*i,50-h/2,4.7,h)}
  if(other){let f=clamp((ctx.currentTime-other.time)/(d.end-other.time));$('.back').style.opacity=.48*(1-f);if($('.incoming'))$('.incoming').style.opacity=.48*f;if($('.nextArt'))$('.nextArt').style.opacity=f}
@@ -2082,7 +2129,7 @@ function sheet(which,t){
  else if(which==='native'){title=esc(t.title);html=nativeMarkup(t)}
  else if(which==='sound'){title='SoundCloud'}
  else if(which==='studio'){title='Эволюция сета';html=studioSheet()}
- else if(which==='wave'){title='Почерк';html=wavePanel()}
+ else if(which==='wave'){title='Пульс';html=wavePanel()}
  else if(which==='clearWave'){title='Сбросить обучение?';html='<p>Удалятся оценки прослушиваний и выбор жанров. Избранное, плейлисты, скрытые треки и история останутся.</p>'+button('wipeWave','Сбросить','primary')}
  else if(which==='dj'){
  title='Auto DJ'
@@ -2099,9 +2146,9 @@ function sheet(which,t){
  let ids=radio?[pin,plan?.t.id,...waveList(15,cur).map(x=>x.t.id)].filter(Boolean):[pin||plan?.t.id,...queue,...songs.map(t=>t.id)].filter((id,i,arr)=>id!==cur.id&&arr.indexOf(id)===i&&!blocked.has(id))
  ids=ids.filter(id=>find(id)&&(!restricted(find(id))||other?.t.id===id))
  if(radio)ids=[...new Set(ids)].filter(id=>id!==cur.id&&find(id)&&!hidden(find(id)))
- html=(radio?button('wave','Настроить «Почерк»')+'<p class="sub">Первый трек следующий. Остальные варианты меняются по мере прослушивания.</p>':'<p class="sub">Нажми «+», чтобы закрепить трек следующим. Режим Club меняет порядок остальных композиций.</p>')+valid(ids).map(t=>`<div class="row"><button class="line" data-a="track:${t.id}">${pic(t)}${info(t)}</button><small>${t.bpm?(t.remote?'≈ ':'')+t.bpm+' BPM':''}</small>${btn('pin:'+t.id,pin===t.id?'check':'plus','Следующим')}</div>`).join('')
+ html=(radio?button('wave','Настроить «Пульс»')+'<p class="sub">Первый трек следующий. Остальные варианты меняются по мере прослушивания.</p>':'<p class="sub">Нажми «+», чтобы закрепить трек следующим. Режим Club меняет порядок остальных композиций.</p>')+valid(ids).map(t=>`<div class="row"><button class="line" data-a="track:${t.id}">${pic(t)}${info(t)}</button><small>${t.bpm?(t.remote?'≈ ':'')+t.bpm+' BPM':''}</small>${btn('pin:'+t.id,pin===t.id?'check':'plus','Следующим')}</div>`).join('')
  }else if(which==='more'){
- title=esc(a.title);html=`<div class="sub">${esc(a.artist)} · ${a.bpm?(a.remote?'≈ ':'')+a.bpm+' BPM · ':''}${esc(a.genre)}</div><div class="chips">${canSave(a)?(downloads.has(a.id)?button('import5','Загружено'):button('saveOne:'+a.id,'Загрузить')):''}${button('pin:'+a.id,'Играть следующим')}${button('fav:'+a.id,fav(a)?'Убрать из избранного':'В избранное')}${a.album?button('album:'+a.id,esc(a.album)):''}</div><h3>Почерк</h3><div class="chips">${button('vibe:'+a.id,vibe===a?'Отпустить вайб':'Поймать вайб')}${button('similar:'+a.id,'Больше похожих')}${button('exclude:'+a.id,hidden(a)?'Вернуть в микс':'Скрыть трек')}${button('wave','Настроить')}</div><h3>Плейлисты</h3>`+S.lists.map((p,i)=>`<button class="line" style="width:100%" data-a="add:${i}">${icon(p.ids.includes(a.id)?'check':'plus')}${esc(p.name)}</button>`).join('')+button('newadd','Создать плейлист')+(a.local?'<p class="sub">Аудиофайл с устройства.</p>':a.remote&&!a.license?'<p class="sub">'+esc(a.origin||'Guapo')+'</p>':a.demo?'<p class="sub">Оригинальный синтезированный демотрек guapo.</p>':`<p class="sub">${esc(a.artist)} · ${esc(a.origin||'Открытый каталог')} · ${/publicdomain\/zero/i.test(a.license||'')?'CC0':'CC BY'} · Нормализация и микширование</p>`)+(a.lyrics?'<p style="white-space:pre-wrap">'+esc(a.lyrics)+'</p>':'')
+ title=esc(a.title);html=`<div class="sub">${esc(a.artist)} · ${a.bpm?(a.remote?'≈ ':'')+a.bpm+' BPM · ':''}${esc(a.genre)}</div><div class="chips">${canSave(a)?(downloads.has(a.id)?button('import5','Загружено'):button('saveOne:'+a.id,'Загрузить')):''}${button('pin:'+a.id,'Играть следующим')}${button('fav:'+a.id,fav(a)?'Убрать из избранного':'В избранное')}${a.album?button('album:'+a.id,esc(a.album)):''}</div><h3>Пульс</h3><div class="chips">${button('vibe:'+a.id,vibe===a?'Отпустить вайб':'Поймать вайб')}${button('similar:'+a.id,'Больше похожих')}${button('exclude:'+a.id,hidden(a)?'Вернуть в микс':'Скрыть трек')}${button('wave','Настроить')}</div><h3>Плейлисты</h3>`+S.lists.map((p,i)=>`<button class="line" style="width:100%" data-a="add:${i}">${icon(p.ids.includes(a.id)?'check':'plus')}${esc(p.name)}</button>`).join('')+button('newadd','Создать плейлист')+(a.local?'<p class="sub">Аудиофайл с устройства.</p>':a.remote&&!a.license?'<p class="sub">'+esc(a.origin||'Guapo')+'</p>':a.demo?'<p class="sub">Оригинальный синтезированный демотрек guapo.</p>':`<p class="sub">${esc(a.artist)} · ${esc(a.origin||'Открытый каталог')} · ${/publicdomain\/zero/i.test(a.license||'')?'CC0':'CC BY'} · Нормализация и микширование</p>`)+(a.lyrics?'<p style="white-space:pre-wrap">'+esc(a.lyrics)+'</p>':'')
  }else if(which.startsWith('deleteList')){
  title='Удалить плейлист?';html=button('confirm:'+which.split(':')[1],'Удалить','primary')
  }else{
@@ -2116,7 +2163,7 @@ function close(){
  }
 function update(){save();renderMain();renderPlayer()}
 function replan(){if(!other){resetPlan();if(playing)prepare()}save()}
-function nav(a){if(window.guapoTelegram?.needsOnboarding()&&a!=='home')return notify('Сначала выбери артистов для Почерка');screens.length=0;collection=null;tab=a;close();expand(false);renderMain();$('main').scrollTop=0;renderMini();syncTelegramBack()
+function nav(a){if(window.guapoTelegram?.needsOnboarding()&&a!=='home')return notify('Сначала выбери артистов для Пульса');screens.length=0;collection=null;tab=a;close();expand(false);renderMain();$('main').scrollTop=0;renderMini();syncTelegramBack()
  if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)$('main').animate?.([{opacity:.55,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:225,easing:'ease-out'})}
 function expand(val){
  let was=open
@@ -2235,7 +2282,7 @@ case 'vibe':catchVibe(t);break
   if(a==='finishSetup'&&S.artists.length<3)return notify('Выбери хотя бы трёх артистов')
   const profile=window.guapoTelegram?.profile
   if(profile)window.guapoTelegram.saveProfile({...profile,artists:S.artists.slice(),onboardingDone:true}).then(()=>{
-   window.guapoArtistSetupOpen=false;document.body.classList.remove('artistWelcome');nav('home');loadPreferredArtists(S.artists);notify('Почерк настроен')
+   window.guapoArtistSetupOpen=false;document.body.classList.remove('artistWelcome');nav('home');loadPreferredArtists(S.artists);notify('Пульс настроен')
   })
   else{window.guapoArtistSetupOpen=false;document.body.classList.remove('artistWelcome');nav('home');loadPreferredArtists(S.artists)}
   break
