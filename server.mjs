@@ -55,7 +55,9 @@ async function analyzeAudius(id){
  if(analysisPending.has(id))return analysisPending.get(id)
  if(analysisPending.size>=2)throw Error('analysis busy')
  const job=(async()=>{
-  const response=await curl('https://api.audius.co/v1/tracks/'+encodeURIComponent(id)+'/stream?app_name=GuapoMusic',{timeout:18000,maxBytes:16000000})
+  // Only fetch the first 4 MiB: enough for a useful analysis window on typical
+  // music bitrates, while avoiding a full multi-megabyte song download on Railway.
+  const response=await curl('https://api.audius.co/v1/tracks/'+encodeURIComponent(id)+'/stream?app_name=GuapoMusic',{timeout:25000,maxBytes:4_600_000,range:'bytes=0-4194303'})
   if(response.status<200||response.status>=300||!/^audio\/|^application\/octet-stream/i.test(response.type))throw Error('audio unavailable')
   const result=await decodeForAnalysis(response.body)
   analysisCache.set(id,{result,until:Date.now()+30*86400000})
