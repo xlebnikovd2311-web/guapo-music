@@ -223,3 +223,79 @@ html.telegramApp footer{padding-bottom:calc(6px + max(var(--bottom),var(--tg-saf
 .artistEmptySetup{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;border:1px solid #ffffff12;border-radius:14px;background:#151517}
 .artistEmptySetup button{color:var(--signal);font-size:12px;font-weight:700}
 @media(max-width:390px){.artistGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.artistChoice{min-height:58px}.artistIntro{margin-top:0}}
+
+/* Catalog-first home: personal wave, live chart, dated releases and real creators. */
+.waveHero{height:clamp(390px,105vw,540px);min-height:390px;margin:calc(-18px - var(--top)) calc(-1 * var(--pad)) 20px;padding:calc(18px + var(--top)) var(--pad) 24px;border-radius:0 0 24px 24px;background-color:#181719;background-image:var(--hero-image);background-position:center 42%;background-size:cover;box-shadow:none}
+.waveHero:before{z-index:0;background:linear-gradient(180deg,#09090b85 0%,transparent 24%,#09090b20 47%,#09090bea 100%),linear-gradient(90deg,#09090b38,transparent 80%)}
+.waveTop{position:absolute;z-index:2;inset:calc(16px + var(--top)) var(--pad) auto;display:flex;align-items:center;justify-content:space-between;margin:0}
+.waveTop>div:first-child{pointer-events:none}
+.waveTop .signature{font-size:25px}
+.waveTop .signature svg{width:30px;height:26px;margin-right:5px;color:white}
+.waveTop .signature span{font-size:18px}
+.waveTop .topTools{gap:4px}
+.waveTop .topTools .icon{width:40px;height:40px;border-radius:50%;background:#09090b44;backdrop-filter:blur(12px);color:white}
+.waveHeroContent{position:relative;z-index:1;display:flex;align-items:center;flex-direction:column;justify-content:center;gap:12px;width:100%;margin:auto;text-align:center;padding-top:24px}
+.waveHero .eyebrow{justify-content:center;color:#fff;text-shadow:0 1px 8px #0008}
+.waveHero h1{width:auto;margin:0;font-size:clamp(42px,11vw,70px);letter-spacing:-.07em;line-height:1;text-shadow:0 2px 24px #0009}
+.waveHero .stroke{display:none}
+.heroPlay{display:grid;place-items:center;width:92px;height:92px;margin:9px auto 0;border-radius:50%;background:#fff;color:#111;box-shadow:0 10px 40px #0005;transition:transform .22s,box-shadow .22s}
+.heroPlay svg{width:34px;height:34px;margin-left:4px}
+.heroPlay:active{transform:scale(.94)}
+.heroTrack{display:grid;gap:2px;max-width:90%;text-shadow:0 1px 6px #000a}
+.heroTrack strong{font-size:16px}.heroTrack small{color:#e5e5e5;font-size:13px}
+.heroLinks{display:flex;gap:9px;margin-top:8px}
+.heroLink{min-height:39px;padding:0 16px;border:1px solid #ffffff27;border-radius:24px;background:#1117;backdrop-filter:blur(12px);font-size:13px}
+.genrePills,.feedTabs{display:flex;gap:8px;overflow-x:auto;margin:12px calc(-1 * var(--pad));padding:2px var(--pad) 8px;scrollbar-width:none;overscroll-behavior-x:contain}
+.genrePill,.feedTab{flex:none;min-height:38px;padding:0 16px;border-radius:22px;background:#ffffff0d;color:#d0d0d2;font-size:13px;white-space:nowrap}
+.genrePill.active,.feedTab.active{background:#f5f5f5;color:#111;font-weight:750}
+.feedTabs{margin-top:5px;margin-bottom:14px}
+.dailyCard{display:flex;width:100%;min-height:98px;align-items:center;gap:14px;padding:10px 13px;border:1px solid #ffffff14;border-radius:18px;background:linear-gradient(115deg,#ffffff0c,#ffffff04);text-align:left}
+.dailyArt{width:65px;height:65px;flex:none;overflow:hidden;border-radius:13px;background:#252529}
+.dailyArt img{width:100%;height:100%;object-fit:cover}
+.dailyCopy{display:grid;gap:5px;flex:1;min-width:0}
+.dailyCopy b{font-size:16px}.dailyCopy small{font-size:12px;color:#a6a6aa}
+.dailyGo{display:grid;place-items:center;width:48px;height:48px;flex:none;border-radius:50%;background:#f4f4f4;color:#101012}
+.dailyGo svg{width:19px;height:19px;margin-left:2px}
+.feedNote{margin:0 0 13px;color:#99999f;font-size:12px;line-height:1.45}
+.chartRows{display:grid;gap:6px;margin:0 0 21px}
+.chartRow{display:flex;align-items:center;gap:8px;min-height:61px}
+.chartRank{width:22px;flex:none;color:#b1b1b6;text-align:center;font-size:15px;font-weight:750;font-variant-numeric:tabular-nums}
+.chartRow .line{min-width:0;gap:11px}
+.chartRow .line img{width:52px;height:52px;flex:none;object-fit:cover;border-radius:9px}
+.chartStat{width:46px;flex:none;text-align:right;font-size:11px;color:#85858c}
+.chartRow>.icon{width:34px;flex:none;color:#85858c}
+.authorShelf{display:flex;gap:15px;overflow-x:auto;margin:0 calc(-1 * var(--pad));padding:0 var(--pad) 10px;scroll-snap-type:x proximity;scroll-padding-left:var(--pad)}
+.authorCard{display:flex;flex:0 0 92px;flex-direction:column;align-items:center;gap:5px;scroll-snap-align:start;text-align:center}
+.authorPhoto{position:relative;width:82px;height:82px;display:grid;place-items:center;border-radius:50%;background:#252529;overflow:visible}
+.authorPhoto>img,.authorPhoto>span{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.authorPhoto>span{display:grid;place-items:center;background:linear-gradient(140deg,#4c4a44,#19191c);font-size:29px;font-weight:800}
+.authorPhoto i{position:absolute;right:-2px;bottom:-1px;display:grid;place-items:center;width:31px;height:31px;border:2px solid #09090b;border-radius:50%;background:#f4f4f4;color:#131315;font-style:normal}
+.authorPhoto i svg{width:13px;height:13px;margin-left:2px}
+.authorCard strong{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:650}
+.authorCard small{font-size:11px;color:#929298}
+.collectionGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.collectionCard{display:grid;align-content:start;gap:5px;min-width:0;text-align:left}
+.collectionArt{display:grid;place-items:center;width:100%;aspect-ratio:1.12;margin-bottom:2px;border-radius:15px;background:#19191c;color:#f0f0f1}
+.collectionArt svg{width:35px;height:35px}
+.genreCollection .collectionArt{background:linear-gradient(145deg,hsl(var(--genre-hue) 34% 35%),#151517 80%)}
+.collectionCard strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.collectionCard small{font-size:11px;color:#99999f}
+.chartHeader{margin:10px 0 20px}
+.chartHeader h1{margin-top:7px;font-size:clamp(38px,9vw,54px);letter-spacing:-.07em}
+.chartHeader .feedNote{margin-top:8px}
+footer nav.bottomNav{display:none}
+@media(max-width:939px){
+ footer nav.bottomNav{display:flex;align-items:center;justify-content:space-around;position:relative;height:54px;margin:6px auto 0;max-width:520px;overflow:visible}
+ footer nav.bottomNav button{display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:50px;color:#929298;font-size:10px}
+ footer nav.bottomNav button svg{width:22px;height:22px}
+ footer nav.bottomNav button.chosen{color:#fff}
+ footer nav.bottomNav button.navCenter{position:relative;top:-11px;flex:none;width:58px;height:58px;border:5px solid #0b0b0d;border-radius:50%;background:#f5f5f5;color:#111}
+ footer nav.bottomNav button.navCenter svg{width:25px;height:25px;stroke-width:1.5}
+ .waveHero{height:clamp(410px,116vw,530px);min-height:410px;border-radius:0 0 22px 22px;padding-bottom:24px}
+ .waveHeroContent{padding-top:25px}
+ .heroPlay{width:86px;height:86px}
+ .chartRows{gap:5px}
+ .chartRow .line img{width:49px;height:49px}
+ .collectionGrid{gap:10px}
+}
+@media(max-width:390px){.authorShelf{gap:11px}.authorCard{flex-basis:82px}.authorPhoto{width:73px;height:73px}.chartStat{width:40px}.chartRow{gap:5px}}

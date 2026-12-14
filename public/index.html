@@ -625,7 +625,7 @@ function audiusTrack(x){
  let id=plain(x.id),slug=plain(x.permalink,260),title=plain(x.title),artist=plain(x.user?.name)
  let duration=Number(x.duration)
  if(!/^[a-z0-9_-]+$/i.test(id)||!/^\/[^/]/.test(slug)||slug.includes('\\')||!artist||!title||!Number.isFinite(duration)||duration<50||duration>900||x.is_streamable===false||x.is_delete||x.is_stream_gated||x.stream_conditions?.purchase||x.is_unlisted)return
- return {id:'au'+id,i:Number(x.track_id)||0,art:design?https(x.artwork?.['480x480']||x.artwork?.['150x150']):'',title,artist,album:plain(x.album?.title||x.album)||'Audius · '+artist,duration,tags:plain(x.tags,1200),mood:plain(x.mood,120),playCount:Number(x.play_count)||0,favoriteCount:Number(x.favorite_count)||0,repostCount:Number(x.repost_count)||0,source:'https://audius.co'+slug,origin:'Audius',sourceId:'audius',audio:provider+'/tracks/'+id+'/stream?app_name=GuapoMusic',remote:true,energy:50,bpm:0,key:null,genre:genre4([x.genre,x.mood,x.tags,title].filter(Boolean).join(' '))}
+ return {id:'au'+id,i:Number(x.track_id)||0,art:design?https(x.artwork?.['480x480']||x.artwork?.['150x150']):'',title,artist,album:plain(x.album?.title||x.album)||'Audius · '+artist,duration,releaseAt:plain(x.release_date,50),tags:plain(x.tags,1200),mood:plain(x.mood,120),playCount:Number(x.play_count)||0,favoriteCount:Number(x.favorite_count)||0,repostCount:Number(x.repost_count)||0,source:'https://audius.co'+slug,origin:'Audius',sourceId:'audius',audio:provider+'/tracks/'+id+'/stream?app_name=GuapoMusic',remote:true,energy:50,bpm:0,key:null,genre:genre4([x.genre,x.mood,x.tags,title].filter(Boolean).join(' '))}
 }
 async function getAudius(q=''){
  const epoch=++requestNum
@@ -1583,6 +1583,7 @@ function renderMain(){
  if(design){
   design.header()
   if(!collection&&tab==='home')return design.home()
+  if(!collection&&tab==='chart')return design.chartPage()
   if(!collection&&tab==='lib')return design.library()
   if(!collection&&tab==='search'){$('main').innerHTML=design.searchPage();search();return}
  }else leftRail()
@@ -1979,6 +1980,10 @@ function action(cmd){
  case 'dropSaved':downloads.delete(k);storeBank();progress5='';progressImport();refreshHome();break
  case 'preferences':case 'filters':case 'soundTools':sheet(a);break
  case 'discover':mode4='all';nav('search');action('style4:'+n);break
+ case 'homeFeed':design?.setFeed(k);renderMain();$('main').scrollTop=0;break
+ case 'feedGenre':design?.setGenre(n);renderMain();break
+ case 'mixPlay':{const ids=design?.mixIds(k)||[];if(ids.length)startSet(valid(ids));else notify('В этой подборке пока нет треков');break}
+ case 'catalogArtist':{const name=design?.artistQuery(n);if(name){nav('online');$('#aquery').value=name;getAudius(name)}break}
  case 'hitOptions':if(shown[n])sheet('hitOptions',shown[n]);break
  case 'playResult':close();hit4(detail);break
  case 'saveResult':close();importMusic(detail);break
@@ -2072,7 +2077,7 @@ case 'vibe':catchVibe(t);break
  break}
 
 
- case 'search':case 'lib':case 'home':nav(a);break
+ case 'search':case 'lib':case 'home':case 'chart':nav(a);break
  case 'open':expand(true);break
  case 'shrink':expand(false);break
  case 'toggle':toggle();break
