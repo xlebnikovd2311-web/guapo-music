@@ -8,7 +8,7 @@ const env=process.env, port=Number(env.PORT)||4173
 const tracks=['Cold Funk','Chill Wave','Funkorama','Cut and Run','Killing Time','Hustle','Club Diver','Local Forecast','Wallpaper','EDM Detection Mode','The Complex']
 const config={guapo:4,archive:true,openverse:false,ccmixter:false,youtube:env.YTDLP_ENABLED==='1'||!!env.YOUTUBE_API_KEY,youtubeYtdlp:env.YTDLP_ENABLED==='1',soundcloud:!!(env.SOUNDCLOUD_CLIENT_ID&&env.SOUNDCLOUD_CLIENT_SECRET)}
 const types={'index.html':'text/html','manifest.webmanifest':'application/manifest+json','icon.svg':'image/svg+xml','sw.js':'text/javascript','stems.js':'text/javascript','catalog.json':'application/json','vocals.onnx':'application/octet-stream'}
-const waveAssets={'wave.css':'text/css','wave.js':'text/javascript','telegram.js':'text/javascript','ribbon.webp':'image/webp','manrope.woff2':'font/woff2','manrope-OFL.txt':'text/plain'}
+const waveAssets={'pocherk.woff2':'font/woff2','playfair-OFL.txt':'text/plain','wave.css':'text/css','wave.js':'text/javascript','telegram.js':'text/javascript','ribbon.webp':'image/webp','manrope.woff2':'font/woff2','manrope-OFL.txt':'text/plain'}
 let credential,refresh
 function curl(url,{headers={},range='',timeout=12000,maxBytes=3000000,body=null}={}){
  return new Promise((resolve,reject)=>{
@@ -232,7 +232,7 @@ export async function handle(req,res){
    let page=html.replace('manifest.webmanifest',path==='/app'?'app.webmanifest':'wave.webmanifest')
    if(path==='/app')page=page.replace('</head>','<script src="https://telegram.org/js/telegram-web-app.js"></script><script src="/telegram.js"></script></head>')
    return send(200,'text/html',page.replace('</head>',`<link rel="preload" as="font" type="font/woff2" crossorigin href="/manrope.woff2">
-    <link rel="preload" as="image" href="/ribbon.webp">
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/pocherk.woff2">
     <link rel="stylesheet" href="/wave.css"><script src="/wave.js"></script></head>`))
   }
   const file=path==='/'?'index.html':path.slice(1)

@@ -320,7 +320,7 @@ async function independentCatalog(epoch){
   return tracks
  }))
  applyTracks(results.flatMap(r=>r.status==='fulfilled'?r.value:[]))
- audiusCatalogBusy=false
+ audiusCatalogBusy=false;refreshHome()
 }
 let musicMode='live',statusText='',online=[],audiusBusy=false,audiusError='',audioSearch='',requestNum=0,liveEpoch=0,catalogBusy=false,audiusCatalogBusy=false,audiusCatalogAt=0,audiusLibrary=[]
 const provider='https://api.audius.co/v1'
@@ -584,7 +584,7 @@ function insertSongs(items){
  }
 }
 function refreshHome(){
- if(tab==='home'&&!collection)renderMain()
+ if((tab==='home'||tab==='chart')&&!collection)renderMain()
  if(tab==='search'&&!collection&&$('#results'))search()
 }
 async function expandMusic(force=false){
@@ -625,7 +625,7 @@ function audiusTrack(x){
  let id=plain(x.id),slug=plain(x.permalink,260),title=plain(x.title),artist=plain(x.user?.name)
  let duration=Number(x.duration)
  if(!/^[a-z0-9_-]+$/i.test(id)||!/^\/[^/]/.test(slug)||slug.includes('\\')||!artist||!title||!Number.isFinite(duration)||duration<50||duration>900||x.is_streamable===false||x.is_delete||x.is_stream_gated||x.stream_conditions?.purchase||x.is_unlisted)return
- return {id:'au'+id,i:Number(x.track_id)||0,art:design?https(x.artwork?.['480x480']||x.artwork?.['150x150']):'',title,artist,album:plain(x.album?.title||x.album)||'Audius · '+artist,duration,releaseAt:plain(x.release_date,50),tags:plain(x.tags,1200),mood:plain(x.mood,120),playCount:Number(x.play_count)||0,favoriteCount:Number(x.favorite_count)||0,repostCount:Number(x.repost_count)||0,source:'https://audius.co'+slug,origin:'Audius',sourceId:'audius',audio:provider+'/tracks/'+id+'/stream?app_name=GuapoMusic',remote:true,energy:50,bpm:0,key:null,genre:genre4([x.genre,x.mood,x.tags,title].filter(Boolean).join(' '))}
+ return {id:'au'+id,i:Number(x.track_id)||0,portrait:https(x.user?.profile_picture?.['480x480']||x.user?.profile_picture?.['150x150']),art:design?https(x.artwork?.['480x480']||x.artwork?.['150x150']):'',title,artist,album:plain(x.album?.title||x.album)||'Audius · '+artist,duration,releaseAt:plain(x.release_date,50),tags:plain(x.tags,1200),mood:plain(x.mood,120),playCount:Number(x.play_count)||0,favoriteCount:Number(x.favorite_count)||0,repostCount:Number(x.repost_count)||0,source:'https://audius.co'+slug,origin:'Audius',sourceId:'audius',audio:provider+'/tracks/'+id+'/stream?app_name=GuapoMusic',remote:true,energy:50,bpm:0,key:null,genre:genre4([x.genre,x.mood,x.tags,title].filter(Boolean).join(' '))}
 }
 async function getAudius(q=''){
  const epoch=++requestNum
@@ -1098,7 +1098,7 @@ function choose(){
  if(!pool.length)pool=songs.filter(t=>t!==cur&&!blocked.has(t.id)&&!restricted(t))
  let from={...cur,speed:d?.speed||1}
  if(!radio&&!queue.length&&S.mode!=='Club'){let i=songs.indexOf(cur);pool.sort((a,b)=>(songs.indexOf(a)-i+songs.length)%songs.length-(songs.indexOf(b)-i+songs.length)%songs.length)}
- if(!radio&&S.mode==='Club')pool.sort((a,b)=>rank(a,from).score-rank(b,from).score)
+ if(!radio&&(!design||!queue.length)&&S.mode==='Club')pool.sort((a,b)=>rank(a,from).score-rank(b,from).score)
  if(radio&&songs.every(t=>hidden(t)||restricted(t)||blocked.has(t.id)||waveCycle.has(t.id)))waveCycle=new Set([cur.id])
  let pick=radio?waveList(1,from)[0]:null
  let pinned=find(pin);if(pinned&&(restricted(pinned)||(radio&&hidden(pinned)))){pin=null;pinned=null}
@@ -1239,7 +1239,7 @@ const icons={globe:'M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M3 12H21M12 3Q4 12 12 2
 icons.thumbUp='M7 10V21H3V10ZM7 10L12 3Q15 3 14 7L13 10H19Q21 10 20 13L18 19Q18 21 16 21H7';icons.thumbDown='M7 14V3H3V14ZM7 14L12 21Q15 21 14 17L13 14H19Q21 14 20 11L18 5Q18 3 16 3H7'
 const icon=(n,fill=false)=>`<svg viewBox="0 0 24 24" fill="${fill||['play','pause','next','prev'].includes(n)?'currentColor':'none'}" stroke="currentColor" stroke-width="${n==='more'?3.5:1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[n]}"/></svg>`
 const btn=(a,n,l,c='icon',fill=false)=>`<button data-a="${a}" class="${c}" aria-label="${l}">${icon(n,fill)}${c==='tool'?l:''}</button>`,button=(a,l,c='chip')=>`<button class="${c}" data-a="${a}">${l}</button>`,fav=t=>S.fav.includes(t.id),heart=t=>btn('fav:'+t.id,'heart','Избранное',fav(t)?'icon on':'icon muted',fav(t))
-const art=t=>photos[[1,2,4,3,5,6,8,7][(t.i||0)%8]],pic=t=>design?design.picture(t):t.art?`<img alt="" src="${esc(t.art)}" loading="lazy" referrerpolicy="no-referrer">`:`<img alt="" src="${art(t)}">`,info=t=>`<span class="copy"><strong>${esc(t.title)}</strong><small>${esc(t.demo?(musicMode==='live'?'Демо · ':'')+t.genre+" · "+t.bpm+" BPM":t.artist)}</small></span>`,row=t=>`<div class="row ${t===cur?'active':''}"><button class="line" data-a="track:${t.id}">${pic(t)}${info(t)}</button><span class="duration">${t.duration?fmt(t.duration):""}</span>${heart(t)}${btn('more:'+t.id,'more','Действия')}</div>`,rows=a=>a.map(row).join('')||'<p class="sub">Здесь пока нет треков</p>',shelf=(a,album=false)=>`<div class="shelf">${a.map(t=>`<button class="cover" data-a="${album?'album':'track'}:${t.id}">${pic(t)}<strong>${esc(album?t.album:t.title)}</strong><small>${esc(t.genre)}${album||!t.bpm?'':' · '+t.bpm+' BPM'}</small></button>`).join('')}</div>`
+const art=t=>photos[[1,2,4,3,5,6,8,7][(t.i||0)%8]],pic=t=>design?design.picture(t):t.art?`<img alt="" src="${esc(t.art)}" loading="lazy" referrerpolicy="no-referrer">`:`<img alt="" src="${art(t)}">`,info=t=>`<span class="copy"><strong>${esc(design?design.displayTitle(t):t.title)}</strong><small>${esc(t.demo?(musicMode==='live'?'Демо · ':'')+t.genre+" · "+t.bpm+" BPM":t.artist)}</small></span>`,row=t=>`<div class="row ${t===cur?'active':''}"><button class="line" data-a="track:${t.id}">${pic(t)}${info(t)}</button><span class="duration">${t.duration?fmt(t.duration):""}</span>${heart(t)}${btn('more:'+t.id,'more','Действия')}</div>`,rows=a=>a.map(row).join('')||'<p class="sub">Здесь пока нет треков</p>',shelf=(a,album=false)=>`<div class="shelf">${a.map(t=>`<button class="cover" data-a="${album?'album':'track'}:${t.id}">${pic(t)}<strong>${esc(album?t.album:t.title)}</strong><small>${esc(t.genre)}${album||!t.bpm?'':' · '+t.bpm+' BPM'}</small></button>`).join('')}</div>`
 const bars='<span class="bars"><i></i><i></i><i></i><i></i><i></i></span>'
 
 // Local, bounded listening log. An explicit skip and a seek are different events.
@@ -1561,6 +1561,7 @@ function skip(user=true){
   // Reserve the track being left before recalculating. It has not reached
   // beginListen() yet, so otherwise a rapid second skip can pick it again.
   if(radio&&cur){waveCycle.add(cur.id);recentWave=[cur.id,...recentWave.filter(id=>id!==cur.id)].slice(0,16)}
+  if(design&&!radio&&cur)queue=queue.filter(id=>id!==cur.id)
   cancelLoading();let t=choose()?.t;if(t)start(t);return
  }
  if(!d){const candidate=choose()?.t;if(candidate){start(candidate)}else notify('Нет доступных треков');return}
@@ -1578,6 +1579,7 @@ function renderMain(){
  if(design&&(window.guapoTelegram?.needsOnboarding()||window.guapoArtistSetupOpen)){tab='home';collection=null}
  if(design){
   design.header()
+  if(collection&&!collection.gallery)return design.collectionPage()
   if(!collection&&tab==='home')return design.home()
   if(!collection&&tab==='chart')return design.chartPage()
   if(!collection&&tab==='lib')return design.library()
@@ -1699,6 +1701,7 @@ async function globalLookup(){
  if(!value||/^https?:\/\//i.test(value)){search();return}
  const run=requestId
  submitted=value
+ if(design){S.queries=[value,...(S.queries||[]).filter(v=>v!==value)].slice(0,5);save()}
  const ids=availableProviderIds().filter(id=>sourceProviders[id].capabilities.includes('search'))
  for(const id of ids)states[id]='…'
  search()
@@ -1852,7 +1855,7 @@ function renderMini(){
  updateIOSAudioDock()
 }
 function renderPlayer(){
- document.body.style.setProperty('--a','#ddff62');renderMini()
+ if(!design)document.body.style.setProperty('--a','#ddff62');renderMini()
  if(!open)return
  if(design)return design.full()
  $('#full').classList.toggle('youtubeEmbedded',youtubeEmbeddedTrack?.id===cur.id)
@@ -1884,7 +1887,21 @@ function draw(){
 
 const range=(id,label,value,min,max,suffix='%')=>`<label class="spread">${label}<b id="${id}Value">${value?value+suffix:id==='seconds'?'Авто':'0'+suffix}</b></label><input aria-label="${label}" type="range" min="${min}" max="${max}" value="${value}" id="${id}">`
 let stemStatus='',stemJob=null
-function syncTelegramBack(){window.guapoTelegram?.backVisible(!!(panel||open||tab!=='home'))}
+const screens=[]
+function openCollection(next){
+ if(!next)return
+ screens.push({collection,scroll:$('main').scrollTop})
+ close();expand(false);collection=next;renderMain();$('main').scrollTop=0;syncTelegramBack()
+}
+function goBack(){
+ if(panel)return close()
+ if(open)return expand(false)
+ if(collection){
+  const prev=screens.pop()
+  collection=prev?.collection||null;renderMain();$('main').scrollTop=prev?.scroll||0;syncTelegramBack()
+ }else if(tab!=='home')nav('home')
+}
+function syncTelegramBack(){window.guapoTelegram?.backVisible(!!(panel||open||collection||tab!=='home'))}
 function sheet(which,t){
  if(panel!==which)$('aside').scrollTop=0;panel=which;if(t)detail=t
  let title='',html='',a=detail
@@ -1935,7 +1952,7 @@ function close(){
  }
 function update(){save();renderMain();renderPlayer()}
 function replan(){if(!other){resetPlan();if(playing)prepare()}save()}
-function nav(a){if(window.guapoTelegram?.needsOnboarding()&&a!=='home')return notify('Сначала выбери артистов для Почерка');collection=null;tab=a;close();expand(false);renderMain();$('main').scrollTop=0;renderMini();syncTelegramBack()
+function nav(a){if(window.guapoTelegram?.needsOnboarding()&&a!=='home')return notify('Сначала выбери артистов для Почерка');screens.length=0;collection=null;tab=a;close();expand(false);renderMain();$('main').scrollTop=0;renderMini();syncTelegramBack()
  if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)$('main').animate?.([{opacity:.55,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:225,easing:'ease-out'})}
 function expand(val){
  let was=open
@@ -1950,7 +1967,14 @@ function expand(val){
  }else renderMini()
 }
 function setEQ(name,gains){S.eqName=name;S.eq=gains.slice();S.enabled=true;applyEQ();save();sheet('eq')}
-function startSet(a){leaveWave();queue=a.map(t=>t.id);pin=null;close();blocked.clear();if(a.length){start(a[0]);expand(true)}}
+function playSelection(t,ids){
+ if(!t)return
+ const resume=t===cur&&(d||stream||youtubeEmbeddedTrack)&&!other
+ leaveWave();queue=ids.filter(id=>id!==t.id);pin=null;blocked.clear();close()
+ if(resume){replan();if(!playing)toggle();renderPlayer();return}
+ why='Твой выбор';start(t,t===cur?S.position:0,false,'direct')
+}
+function startSet(a){if(design)return playSelection(a[0],a.slice(1).map(t=>t.id));leaveWave();queue=a.map(t=>t.id);pin=null;close();blocked.clear();if(a.length){start(a[0]);expand(true)}}
 function nameSave(e){
  e.preventDefault();let name=$('#name').value.trim();if(!name)return
  if(panel==='saveeq'||panel.startsWith('rename')){
@@ -1976,10 +2000,13 @@ function action(cmd){
  case 'dropSaved':downloads.delete(k);storeBank();progress5='';progressImport();refreshHome();break
  case 'preferences':case 'filters':case 'soundTools':sheet(a);break
  case 'discover':mode4='all';nav('search');action('style4:'+n);break
- case 'homeFeed':design?.setFeed(k);renderMain();$('main').scrollTop=0;break
- case 'feedGenre':design?.setGenre(n);renderMain();break
- case 'mixPlay':{const ids=valid(design?.mixIds(k)||[]);if(ids.length){leaveWave();queue=ids.map(t=>t.id);blocked.clear();close();start(ids[0])}else notify('В этой подборке пока нет треков');break}
- case 'catalogArtist':{const name=design?.artistQuery(n),artistKey=cleanKey(name||''),tracks=songs.filter(x=>x.origin==='Audius'&&String(x.artist||'').split(/\s*(?:,|&|\bfeat\.?\b|\bft\.?\b)\s*/i).map(cleanKey).includes(artistKey));if(tracks.length){leaveWave();queue=tracks.map(x=>x.id);blocked.clear();close();start(tracks[0])}else if(name){nav('online');$('#aquery').value=name;getAudius(name)}break}
+ case 'pressHero':design.pressHero();break
+ case 'listenSet':design.playSet(k,cmd.split(':')[2]);break
+ case 'browse':design.browse(k);break
+ case 'chartGenre':design.filterChart(n);break
+ case 'performer':design.performer(t);break
+ case 'follow':design.follow();break
+ case 'lookup':query=decodeURIComponent(k);mode4='all';nav('search');globalLookup();break
  case 'hitOptions':if(shown[n])sheet('hitOptions',shown[n]);break
  case 'playResult':close();hit4(detail);break
  case 'saveResult':close();importMusic(detail);break
@@ -2010,7 +2037,7 @@ function action(cmd){
  case 'pick':pickMusic();break
  case 'computer':if(localSet.length){if(musicMode==='local')nav('home');else changeSource('local')}else pickMusic();break
  case 'mute':muted=!muted;useVolume();break
- case 'favorites':nav('lib');collection={favorites:true,name:'Избранное',ids:S.fav.slice()};renderMain();break
+ case 'favorites':openCollection({favorites:true,name:'Избранное',ids:S.fav.slice()});break
  case 'scroll':moveShelf(n);break
 case 'vibe':catchVibe(t);break
  case 'mixNow':if(panel==='soundTools')close();mixNow();break
@@ -2034,19 +2061,19 @@ case 'vibe':catchVibe(t);break
   if(profile)window.guapoTelegram.saveProfile({...profile,artists:S.artists.slice()})
   renderMain();break
  }
- case 'artistSetup':window.guapoArtistSetupOpen=true;renderMain();break
+ case 'artistSetup':window.guapoArtistSetupOpen=true;nav('home');break
  case 'artistSearch':{
   const artist=artistChoices.find(item=>item[0]===k)
   if(!artist)return
-  nav('online');$('#aquery').value=artist[1];getAudius(artist[1]);break
+  action('lookup:'+encodeURIComponent(artist[1]));break
  }
  case 'finishSetup':case 'skipSetup':{
   if(a==='finishSetup'&&S.artists.length<3)return notify('Выбери хотя бы трёх артистов')
   const profile=window.guapoTelegram?.profile
   if(profile)window.guapoTelegram.saveProfile({...profile,artists:S.artists.slice(),onboardingDone:true}).then(()=>{
-   window.guapoArtistSetupOpen=false;document.body.classList.remove('artistWelcome');renderMain();if(a==='finishSetup')loadPreferredArtists(S.artists);notify('Почерк настроен')
+   window.guapoArtistSetupOpen=false;document.body.classList.remove('artistWelcome');nav('home');if(a==='finishSetup')loadPreferredArtists(S.artists);notify('Почерк настроен')
   })
-  else{window.guapoArtistSetupOpen=false;document.body.classList.remove('artistWelcome');renderMain();if(a==='finishSetup')loadPreferredArtists(S.artists)}
+  else{window.guapoArtistSetupOpen=false;document.body.classList.remove('artistWelcome');nav('home');if(a==='finishSetup')loadPreferredArtists(S.artists)}
   break
  }
  case 'waveStart':waveStart();break
@@ -2081,13 +2108,13 @@ case 'vibe':catchVibe(t);break
  case 'prev':prev();break
  case 'close':close();break
  case 'dj':case 'mixer':case 'eq':case 'queue':case 'more':case 'new':case 'newadd':case 'saveeq':case 'rename':case 'deleteList':sheet(cmd.startsWith('more')?'more':cmd,t);break
- case 'track':close();if(collection){leaveWave();queue=collection.ids.slice();replan()}if(t===cur&&(d||stream||youtubeEmbeddedTrack)){if(!playing)toggle()}else {why='Твой выбор';start(t,t===cur?S.position:0,false,'direct')}break
+ case 'track':if(design&&tab==='search'&&!collection){playSelection(t,shown.slice(shown.findIndex(x=>x.id===t.id)+1).filter(x=>find(x.id)&&!x.widget).map(x=>x.id));break}close();if(collection){leaveWave();queue=collection.ids.slice();replan()}if(t===cur&&(d||stream||youtubeEmbeddedTrack)){if(!playing)toggle()}else {why='Твой выбор';start(t,t===cur?S.position:0,false,'direct')}break
  case 'set':{let pool=songs.filter(t=>!restricted(t));if(!pool.length){sheet('studio');return notify('Нет треков для нового сета')}startSet(pool.sort((a,b)=>Math.abs(target(0)-a.energy)-Math.abs(target(0)-b.energy)));break}
  case 'setlist':startSet(valid(collection.ids));break
  case 'genre':genre=[...new Set(songs.map(t=>t.genre))][n-1]||'';renderMain();break
- case 'return':nav(tab);break
- case 'albums':case 'history':case 'all':collection={name:{albums:'Подборки',history:'История',all:'Для тебя'}[a],gallery:a==='albums',radioResults:a==='all',ids:a==='history'?S.history.slice():waveList(songs.length,null,true).map(x=>x.t.id)};renderMain();$('main').scrollTop=0;break
- case 'list':case 'album':close();expand(false);collection=t?{name:t.album,ids:songs.filter(x=>x.album===t.album).map(x=>x.id)}:S.lists[n];renderMain();$('main').scrollTop=0;break
+ case 'return':goBack();break
+ case 'albums':case 'history':case 'all':openCollection({name:{albums:'Подборки',history:'История',all:'Для тебя'}[a],gallery:a==='albums',radioResults:a==='all',ids:a==='history'?S.history.slice():waveList(songs.length,null,true).map(x=>x.t.id)});break
+ case 'list':case 'album':openCollection(t?{name:t.album,ids:songs.filter(x=>x.album===t.album).map(x=>x.id)}:S.lists[n]);break
  case 'fav':{S.fav=fav(t)?S.fav.filter(id=>id!==k):[k,...S.fav];changeWave()
  if(collection?.favorites)collection.ids=S.fav.slice();if(tab==='lib')renderMain()
  if(tab==='search'&&!collection)search()
@@ -2113,7 +2140,7 @@ document.addEventListener('submit',e=>{
  else if(e.target.id==='cloudLookup'){e.preventDefault();cloudLookup()}
  else nameSave(e)
  })
-window.addEventListener('guapo:back',()=>{if(panel)close();else if(open)expand(false);else if(tab!=='home')nav('home')})
+window.addEventListener('guapo:back',goBack)
 document.addEventListener('click',e=>{let b=e.target.closest('[data-a]');if(b)action(b.dataset.a);else if(e.target===$('#veil'))close()})
 document.addEventListener('input',e=>{
  let el=e.target,id=el.id,v=+el.value
@@ -2138,7 +2165,7 @@ document.addEventListener('touchend',e=>{if(!touch||panel||e.target.closest('.wa
 },{passive:true})
 function seek(v){if(design&&youtubeEmbeddedTrack){youtubeCommand('seekTo',[clamp(v,0,cur.duration),true]);return}if(stream&&cur.duration>0){try{stream.currentTime=clamp(v,0,cur.duration-.2)}catch{notify('Перемотка пока недоступна')}return}if(cur.duration>0)start(cur,clamp(v,0,cur.duration-.2),false,'seek')}
 document.addEventListener('pointerup',e=>{if(e.target.matches('.wave')){let b=e.target.getBoundingClientRect();seek((e.clientX-b.left)/b.width*cur.duration)}})
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(panel)close();else expand(false)}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){goBack()}
  if(e.target.matches('.wave')&&['ArrowLeft','ArrowRight'].includes(e.key))seek(at(d)+(e.key==='ArrowRight'?5:-5))})
 async function boot(){
  if(design)design.init()

@@ -1,135 +1,234 @@
-// Opt-in Guapo interface. Shared playback and library live in index.html.
+// Guapo discovery and playback views. The audio session lives in index.html.
 window.waveUI = (() => {
  const mixNames=['Hip-Hop','Trap','R&B','Phonk']
  const coverIds=[0,6,4,1]
- const feedNames=[['forYou','Для тебя'],['chart','Чарт'],['new','Новое'],['collections','Подборки']]
- let feed='forYou',genreFocus='',visibleGenres=[]
+ const pages=[['home','home','Главная'],['search','search','Поиск'],['chart','ranking','Чарт'],['lib','lib','Медиатека']]
  const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
   for(const entry of entries)entry.target.classList.toggle('paused',!entry.isIntersecting)
  })
+ // Preserve the original metadata for search, sharing and recommendations.
+ function displayTitle(t){
+  const prefix=t.title.match(/^(.+?)\s+[-–—]\s+(.+)$/)
+  if(prefix&&prefix[1].trim().toLowerCase()===t.artist?.trim().toLowerCase())return prefix[2]
+  const by=t.title.match(/^(.+?)\s+by:?\s+(.+)$/i)
+  if(by&&by[2].trim().toLowerCase()===t.artist?.trim().toLowerCase())return by[1].replace(/^"(.+)"$/,'$1')
+  return t.title
+ }
  function picture(t){
   const fallback=art(t)
-  if(!t.art)return '<img alt="" src="'+fallback+'">'
-  return '<img alt="" style="background-image:url('+fallback+')" src="'+esc(t.art)+'" loading="lazy" decoding="async" referrerpolicy="no-referrer">'
+  return '<img alt="" data-fallback="'+fallback+'" src="'+esc(t.art||fallback)+'" loading="lazy" decoding="async" referrerpolicy="no-referrer">'
  }
  const brand='<span class="signature"><svg viewBox="0 0 42 32" aria-hidden="true"><g transform="skewX(-15)" fill="currentColor"><rect x="6" y="12" width="6" height="13" rx="3"/><rect x="14" y="4" width="6" height="26" rx="3"/><rect x="22" y="0" width="6" height="26" rx="3"/><rect x="30" y="7" width="6" height="22" rx="3"/><rect x="38" y="10" width="6" height="11" rx="3"/></g></svg>guapo<span>music</span></span>'
  function navigation(){
   const here=['online','sc'].includes(tab)?'search':tab
-  const pages=[['home','home','Главная'],['search','search','Поиск'],['chart','slope','Чарт'],['lib','lib','Медиатека']]
   return '<nav class="bottomNav">'+pages.map(([id,n,title])=>'<button data-a="'+id+'" '+(id===here?'class="chosen" aria-current="page"':'')+'>'+icon(n)+title+'</button>').join('')+'</nav>'
- }
- function desktopNavigation(){
-  const here=['online','sc'].includes(tab)?'search':tab,pages=[['home','home','Почерк'],['search','search','Поиск'],['chart','slope','Чарт'],['lib','lib','Медиатека']]
-  return '<nav>'+pages.map(([id,n,title])=>'<button data-a="'+id+'" '+(id===here?'class="chosen" aria-current="page"':'')+'>'+icon(n)+title+'</button>').join('')+'</nav>'
  }
  function header(){
   const side=$('#sidebar')
   if(tab!=='home'||collection)observer?.disconnect()
   if(side.dataset.tab===tab)return
   side.dataset.tab=tab
-  side.innerHTML='<header><button aria-label="На главную" data-a="home">'+brand+'</button>'+desktopNavigation()+
+  side.innerHTML='<header><button aria-label="На главную" data-a="home">'+brand+'</button>'+navigation()+
    '<div class="topTools">'+btn('history','clock','История')+btn('preferences','settings','Настройки')+'</div></header>'
  }
- function section(title,list,all){
-  if(!list.length)return ''
-  return '<div class="sectionHead"><h2>'+title+'</h2>'+button(all,'Все '+icon('right'),'')+'</div><div class="records">'+list.slice(0,6).map(t=>
-   '<button class="record" data-a="track:'+t.id+'">'+pic(t)+info(t)+'</button>').join('')+'</div>'
+ function heading(title,action,label='Все'){
+  return '<div class="sectionHead"><h2>'+esc(title)+'</h2>'+(action?button(action,label+icon('right'),'seeAll'):'')+'</div>'
  }
- function recommendationSection(list){
+ // Keep the order the listener saw even when another batch of results arrives.
+ const sets=new Map()
+ let chartGenre='',chartGenres=[],featured=null
+ function remember(key,list){sets.set(key,list.map(t=>t.id))}
+ function playSet(key,id){
+  const ids=sets.get(key)||[],index=id?ids.indexOf(id):0
+  if(index<0||!ids.length)return
+  playSelection(find(ids[index]),ids.slice(index+1))
+ }
+ function trackRows(key,list,{limit=list.length,ranked=false}={}){
+  remember(key,list)
+  return '<div class="songList">'+list.slice(0,limit).map((t,i)=>
+   '<div class="song" data-song="'+esc(t.id)+'"><button class="line" data-a="listenSet:'+key+':'+esc(t.id)+'">'+
+    (ranked?'<span class="rank">'+String(i+1).padStart(2,'0')+'</span>':'')+
+    '<span class="tile">'+pic(t)+bars+'</span>'+info(t)+'</button>'+
+    '<small class="length">'+(t.duration?fmt(t.duration):'')+'</small>'+btn('more:'+t.id,'more','Действия')+'</div>').join('')+'</div>'
+ }
+ function shelfView(title,key,list,action){
   if(!list.length)return ''
-  return '<div class="sectionHead"><h2>В твоём вкусе</h2>'+button('all','Все '+icon('right'),'')+'</div><div class="recommendRows">'+list.slice(0,4).map(t=>'<button class="recommendRow" data-a="track:'+t.id+'">'+pic(t)+info(t)+icon('play')+'</button>').join('')+'</div>'
+  remember(key,list)
+  return '<section>'+heading(title,action)+'<div class="records">'+list.slice(0,8).map(t=>
+   '<button class="record" data-a="listenSet:'+key+':'+t.id+'">'+pic(t)+info(t)+'</button>').join('')+'</div></section>'
  }
  function eligible(){return songs.filter(t=>autoDJEligible(t)&&!hidden(t))}
- function catalogChart(){
-  return eligible().filter(t=>t.origin==='Audius').sort((a,b)=>catalogScore(b)-catalogScore(a))
+ function score(t){return Math.log1p(t.playCount||0)+2.2*Math.log1p(t.favoriteCount||0)+1.4*Math.log1p(t.repostCount||0)+recommendationQuality(t)}
+ function catalogChart(list){
+  return list.filter(t=>t.origin==='Audius').map(t=>({t,score:score(t)})).sort((a,b)=>b.score-a.score).map(x=>x.t)
  }
- function catalogScore(t){return Math.log1p(t.playCount||0)+2.2*Math.log1p(t.favoriteCount||0)+1.4*Math.log1p(t.repostCount||0)+recommendationQuality(t)}
- function catalogNew(){return eligible().filter(t=>t.releaseAt&&Number.isFinite(Date.parse(t.releaseAt))).sort((a,b)=>Date.parse(b.releaseAt)-Date.parse(a.releaseAt))}
- function authors(){
-  const grouped=new Map()
-  for(const t of eligible().filter(x=>x.origin==='Audius')){
-   const key=String(t.artist||'').trim();if(!key)continue
-   const row=grouped.get(key)||{name:key,count:0,score:0,art:t.art||'',query:key}
-   row.count++;row.score+=catalogScore(t);if(!row.art&&t.art)row.art=t.art;grouped.set(key,row)
+ function artists(chart){
+  const people=new Map()
+  for(const t of chart){
+   const key=cleanKey(t.artist)
+   if(!people.has(key))people.set(key,t)
   }
-  return [...grouped.values()].sort((a,b)=>b.score-a.score).slice(0,12)
+  return [...people.values()].slice(0,10)
  }
- function chartRows(list){
-  return '<div class="chartRows">'+list.slice(0,12).map((t,i)=>'<div class="chartRow"><span class="chartRank">'+(i+1)+'</span><button class="line" data-a="track:'+t.id+'">'+pic(t)+info(t)+'</button><small class="chartStat">'+fmtCount(t.playCount)+'</small>'+btn('more:'+t.id,'more','Действия')+'</div>').join('')+'</div>'
+ function artistShelf(chart){
+  const people=artists(chart)
+  if(!people.length)return ''
+  return '<section>'+heading('Артисты')+'<div class="people">'+people.map(t=>
+   '<button data-a="performer:'+t.id+'">'+(t.portrait?picture({...t,art:t.portrait}):pic(t))+'<span>'+esc(t.artist)+'</span></button>').join('')+'</div></section>'
  }
- function fmtCount(n){n=Number(n)||0;return n>=1e6?(n/1e6).toFixed(1)+' млн':n>=1000?(n/1000).toFixed(1)+' тыс.':String(Math.round(n))}
- function artistCards(list){
-  if(!list.length)return '<p class="artistEmpty">Авторы появятся, когда загрузится каталог.</p>'
-  return '<div class="authorShelf">'+list.slice(0,8).map((a,i)=>'<button class="authorCard" data-a="catalogArtist:'+i+'"><span class="authorPhoto">'+(a.art?'<img src="'+esc(a.art)+'" alt="" loading="lazy" decoding="async">':'<span>'+esc(a.name.slice(0,1).toUpperCase())+'</span>')+'<i>'+icon('play')+'</i></span><strong>'+esc(a.name)+'</strong><small>'+a.count+' трек.</small></button>').join('')+'</div>'
+ function chartPage(){
+  const all=catalogChart(eligible())
+  chartGenres=['',...new Set(all.map(t=>t.genre).filter(Boolean))]
+  if(!chartGenres.includes(chartGenre))chartGenre=''
+  const list=all.filter(t=>!chartGenre||t.genre===chartGenre).slice(0,50)
+  const filters=chartGenres.map((g,i)=>button('chartGenre:'+i,esc(g||'Все'),g===chartGenre?'chosen':'')).join('')
+  replace($('main'),'<header><h1>Чарт</h1>'+(list.length?btn('listenSet:ranking','play','Слушать чарт','playRound'):'')+'</header>'+
+   (list.length?'<div class="genreFilter">'+filters+'</div>'+trackRows('ranking',list,{ranked:true})+
+   '<p class="sub">По прослушиваниям, лайкам и репостам в доступном каталоге Audius.</p>':empty()))
+  markPlaying()
  }
- function mixIds(kind){
-  if(kind==='daily')return waveList(30,null,true).map(x=>x.t.id)
-  if(kind==='chart')return catalogChart().slice(0,30).map(t=>t.id)
-  if(kind==='new')return catalogNew().slice(0,30).map(t=>t.id)
-  if(kind==='favorites')return valid(S.fav).map(t=>t.id)
-  if(kind==='genre')return eligible().filter(t=>t.genre===genreFocus).map(t=>t.id)
-  return []
+ function filterChart(i){chartGenre=chartGenres[i]||'';chartPage()}
+ function empty(){
+  return audiusCatalogBusy||catalogBusy||window.guapoPreferredArtistsBusy?
+   '<div class="skeleton" role="status" aria-label="Загружаем музыку"><i></i><i></i><i></i></div>':
+   '<div class="empty">Пока нет подходящих треков.'+button('search','Найти музыку','primary')+'</div>'
  }
- function dailyCard(){
-  const list=waveList(30,null,true).map(x=>x.t),lead=list[0]
-  if(!lead)return '<p class="artistEmpty">Подбор появится, когда каталог загрузит подходящие треки.</p>'
-  return '<button class="dailyCard" data-a="mixPlay:daily"><span class="dailyArt">'+pic(lead)+'</span><span class="dailyCopy"><b>Слушайте сегодня</b><small>'+list.length+' треков · обновляется по твоим оценкам</small></span><span class="dailyGo">'+icon('play')+'</span></button>'
+ function replace(el,markup){
+  if(el.guapoMarkup===markup&&el.firstChild===el.guapoFirst)return
+  const offsets=[...el.querySelectorAll('.records,.people,.genreFilter')].map(e=>e.scrollLeft)
+  el.innerHTML=markup
+  el.guapoMarkup=markup;el.guapoFirst=el.firstChild
+  el.querySelectorAll('.records,.people,.genreFilter').forEach((e,i)=>{e.scrollLeft=offsets[i]||0})
  }
- function feedMarkup(){
-  if(genreFocus){const list=eligible().filter(t=>t.genre===genreFocus).sort((a,b)=>catalogScore(b)-catalogScore(a));return '<div class="sectionHead"><h2>'+esc(genreFocus)+'</h2><button data-a="feedGenre:-1">Сбросить</button></div>'+chartRows(list)}
-  const userLists=S.lists.map((p,i)=>'<button class="collectionCard" data-a="list:'+i+'"><span class="collectionArt">'+icon('queue')+'</span><strong>'+esc(p.name)+'</strong><small>'+p.ids.length+' треков · твой плейлист</small></button>').join('')
-  if(feed==='chart'){
-   const list=catalogChart();return '<p class="feedNote">Рейтинг по прослушиваниям, добавлениям в избранное и репостам в каталоге.</p>'+(list.length?chartRows(list):'<p class="artistEmpty">В чарте появятся треки после загрузки музыкального каталога.</p>')
+ function markPlaying(){
+  document.querySelectorAll('[data-song]').forEach(el=>{
+   el.classList.toggle('current',el.dataset.song===cur?.id&&!!(d||stream||youtubeEmbeddedTrack||loading))
+   el.classList.toggle('running',playing)
+  })
+ }
+ function syncHero(){
+  const hero=$('#waveHero')
+  if(!hero)return
+  const active=radio&&!!(loading||d||stream||youtubeEmbeddedTrack)
+  const track=active?cur:featured
+  const key=[track?.id,track?.art,!!active,active&&playing,loading].join('|')
+  if(hero.dataset.key===key)return
+  hero.dataset.key=key
+  const cover=track?.art||(track?art(track):photos[0])
+  if(hero.dataset.cover!==cover){
+   hero.dataset.cover=cover
+   const img=new Image()
+   img.referrerPolicy='no-referrer'
+   img.fetchPriority='high'
+   img.alt=''
+   img.onerror=()=>{img.onerror=null;img.src=track?art(track):photos[0]}
+   img.onload=()=>{
+    if(hero.dataset.cover!==cover||!hero.isConnected)return
+    for(const node of hero.querySelectorAll('.atmosphere,.labelArt')){
+     const layer=img.cloneNode()
+     node.append(layer)
+     while(node.children.length>2)node.firstChild.remove()
+    }
+   }
+   img.src=cover
   }
-  if(feed==='new'){
-   const list=catalogNew();return '<p class="feedNote">Новые релизы с датой публикации в каталоге.</p>'+(list.length?chartRows(list):'<p class="artistEmpty">Пока каталог не отдал даты новых релизов. Здесь не показываются случайные записи без даты.</p>')
-  }
-  if(feed==='collections'){
-   const genres=[...new Set(eligible().map(t=>t.genre))].filter(g=>g&&g!=='Музыка').slice(0,8)
-   const genreCards=genres.map((g,i)=>'<button class="collectionCard genreCollection" data-a="feedGenre:'+i+'"><span class="collectionArt" style="--genre-hue:'+((i*48+88)%360)+'deg">'+icon('sound')+'</span><strong>'+esc(g)+'</strong><small>'+eligible().filter(t=>t.genre===g).length+' треков · Guapo mix</small></button>').join('')
-   visibleGenres=genres
-   return '<div class="collectionGrid">'+userLists+genreCards+'</div>'+(S.fav.length?button('favorites','Любимые треки · '+S.fav.length,'chip'):'')
-  }
-  const chart=catalogChart(),fresh=catalogNew(),people=authors(),picked=(S.artists||[]).map(id=>artistChoices.find(a=>a[0]===id)).filter(Boolean),personal=waveList(8,null,true).map(x=>x.t)
-  return recommendationSection(personal)+(S.history.length?section('Продолжить',valid(S.history),'history'):'')+(chart.length?'<div class="sectionHead"><h2>Чарт каталога</h2>'+button('homeFeed:chart','Все '+icon('right'),'')+'</div>'+chartRows(chart.slice(0,5)):'')+(fresh.length?section('Открыть новое',fresh,'homeFeed:new'):'')+(picked.length?'<div class="sectionHead"><h2>Твои артисты</h2><button class="artistEdit" data-a="artistSetup">Изменить</button></div><div class="artistChips">'+picked.map(([id,name])=>'<button class="artistChip" data-a="artistSearch:'+id+'">'+esc(name)+'<span>↗</span></button>').join('')+'</div>':'')+(people.length?'<div class="sectionHead"><h2>Популярные авторы</h2><small>в открытом каталоге</small></div>'+artistCards(people):'')+(dailyCard())+(S.lists.length?'<div class="sectionHead"><h2>Твои плейлисты</h2>'+button('lib','Все '+icon('right'),'')+'</div><div class="collectionGrid">'+userLists+'</div>':'')
+  hero.classList.toggle('running',active&&playing)
+  const label=active&&loading?'Отмена':active&&playing?'Пауза':'Слушать'
+  const play=hero.querySelector('.heroPlay')
+  play.innerHTML=icon(active&&loading?'close':active&&playing?'pause':'play')+label
+  play.disabled=!track
+  hero.querySelector('.heroText').innerHTML=track?info(track):'<span class="sub">Персональный микс</span>'
+ }
+ function pressHero(){
+  if(radio&&loading)return cancelLoading()
+  if(radio&&(d||stream||youtubeEmbeddedTrack))return toggle()
+  if(featured){leaveWave();radio=true;queue=[];pin=null;blocked.clear();why='Твой персональный микс';start(featured,0,false,'direct')}
+ }
+ function renderFeed(){
+  const list=eligible(),chart=catalogChart(list),mix=waveList(30,null,true).map(x=>x.t)
+  featured=mix[0]
+  syncHero()
+  const fresh=list.filter(t=>t.releaseAt&&Date.parse(t.releaseAt)<=Date.now()).sort((a,b)=>Date.parse(b.releaseAt)-Date.parse(a.releaseAt))
+  const recent=valid(S.history)
+  const picks=mix.filter(t=>t!==featured&&t!==cur)
+  if(!picks.length)picks.push(...mix)
+  const left=heading('В твоём вкусе',picks.length?'browse:taste':'')+(picks.length?trackRows('taste',picks,{limit:5}):empty())
+  const right=chart.length?heading('Чарт','chart')+trackRows('top',chart.slice(0,50),{limit:5,ranked:true}):''
+  replace($('#taste'),left)
+  replace($('#top'),right)
+  replace($('#recent'),shelfView('Продолжить','recent',recent,'history'))
+  replace($('#newMusic'),shelfView('Новые релизы','latest',fresh,'browse:latest'))
+  replace($('#artists'),artistShelf(chart))
+  const chosen=(S.artists||[]).map(id=>artistChoices.find(a=>a[0]===id)).filter(Boolean)
+  replace($('#seeds'),heading('Твои артисты','artistSetup',chosen.length?'Изменить':'Выбрать')+
+   '<div class="artistChips">'+chosen.map(([id,name])=>button('artistSearch:'+id,esc(name),'artistChip')).join('')+'</div>')
+  markPlaying()
  }
  function home(){
-  const m=$('main'),recent=valid(S.history)
+  const m=$('main')
+
   if(window.guapoTelegram?.needsOnboarding()||window.guapoArtistSetupOpen){
    const first=window.guapoTelegram?.profile?.firstName
    document.body.classList.add('artistWelcome')
    const selected=new Set(S.artists||[])
-   m.innerHTML='<section class="artistIntro"><div class="eyebrow">НАСТРОИМ ПОЧЕРК</div><h1>'+(first?'Привет, '+esc(first):'Каких артистов ты слушаешь?')+'</h1><p>Выбери от трёх до восьми любимых артистов. Почерк учтёт их в первых рекомендациях.</p><div class="artistGrid">'+artistChoices.map(([id,name,genre])=>'<button class="artistChoice '+(selected.has(id)?'selected':'')+'" data-a="artistPick:'+id+'" aria-pressed="'+selected.has(id)+'"><span>'+esc(name)+'</span><small>'+esc(genre)+'</small></button>').join('')+'</div><div class="artistActions"><button class="primary" data-a="finishSetup" '+(selected.size<3?'disabled':'')+'>Начать слушать · '+selected.size+'/3</button><button class="skipSetup" data-a="skipSetup">Пока пропустить</button></div></section>'
+   m.innerHTML='<section class="artistIntro"><div class="eyebrow">НАСТРОИМ ПОЧЕРК</div><h1>'+(first?'Привет, '+esc(first):'Каких артистов ты слушаешь?')+'</h1><p>Выбери от трёх до восьми любимых артистов. Почерк учтёт их в первых рекомендациях.</p><div class="artistGrid">'+artistChoices.map(([id,name,genre])=>'<button class="artistChoice '+(selected.has(id)?'selected':'')+'" data-a="artistPick:'+id+'" aria-pressed="'+selected.has(id)+'"><span>'+esc(name)+'</span><small>'+esc(genre)+'</small></button>').join('')+'</div><div class="artistActions"><button class="primary" data-a="finishSetup" '+(selected.size<3?'disabled':'')+'>Начать слушать · '+selected.size+'/8</button><button class="skipSetup" data-a="skipSetup">Пока пропустить</button></div></section>'
    return
   }
   document.body.classList.remove('artistWelcome')
-  const active=radio&&(d||stream||youtubeEmbeddedTrack),featured=active?cur:(recommendations()[0]||cur),caption=active?(playing?'В плеер':'Продолжить'):'Слушать'
   if(!$('#waveHome')){
-   m.innerHTML='<div id="waveHome"><section class="waveHero" id="waveHero"><div class="heroBackdrop"></div><div class="heroShade"></div><div class="heroCover" id="heroCover"></div><div class="waveHeroContent"><div class="heroEyebrow"><span class="eyebrow">ПОЧЕРК</span>'+btn('preferences','tune','Настроить подбор','heroTune')+'</div><div class="heroTrack" id="heroTrack"></div><button class="heroPlay" data-a="waveStart" aria-label="Запустить Почерк">'+icon('play')+'</button><span class="heroHint">Твой персональный микс</span></div></section><div class="feedTabs" id="feedTabs"></div><div id="feedContent"></div></div>'
+   m.innerHTML='<div id="waveHome"><section id="waveHero">'+
+    '<div class="atmosphere"></div><div class="vinyl" aria-hidden="true"><div class="labelArt"></div></div>'+
+    '<div class="heroCopy"><h1>Почерк</h1><div class="heroText"></div><div class="heroActions"><button class="heroPlay" data-a="pressHero"></button>'+
+    btn('wave','tune','Настроить Почерк','heroTune')+'</div></div></section>'+
+    '<div id="feedContent"><section id="taste"></section><div id="recent"></div><section id="top"></section><div id="newMusic"></div><div id="artists"></div><section id="seeds"></section></div></div>'
+   observer?.observe($('#waveHero'))
   }
-  const hero=$('#waveHero'),artwork=featured?.art||photos[0],heroKey=(featured?.id||'')+'|'+playing+'|'+caption
-  observer?.observe(hero)
-  if(hero.dataset.key!==heroKey){hero.dataset.key=heroKey;const safeArtwork=String(artwork||'').replace(/["\\\n\r]/g,'');hero.style.setProperty('--hero-image','url("'+safeArtwork+'")');$('#heroCover').style.backgroundImage='url("'+safeArtwork+'")';$('#heroTrack').innerHTML=featured?'<strong>'+esc(featured.title)+'</strong><small>'+esc(featured.artist)+'</small>':'';$('.heroPlay').innerHTML=icon(active&&playing?'pause':'play');$('.heroPlay').setAttribute('aria-label',active&&playing?'Пауза':'Запустить Почерк')}
-  $('#feedTabs').innerHTML=feedNames.map(([id,label])=>button('homeFeed:'+id,label,feed===id?'feedTab active':'feedTab')).join('')
-  const markup=feedMarkup(),key=feed+'|'+genreFocus+'|'+markup.slice(0,400)+'|'+eligible().length
-  const target=$('#feedContent');if(target.dataset.key!==key){target.dataset.key=key;target.innerHTML=markup}
+  renderFeed()
  }
- function chartPage(){
-  const list=catalogChart(),m=$('main')
-  m.innerHTML='<header class="chartHeader"><div><div class="eyebrow">GUAPO · КАТАЛОГ</div><h1>Чарт</h1><p class="feedNote">Рейтинг по прослушиваниям, добавлениям в избранное и репостам.</p></div></header>'+(list.length?chartRows(list):'<p class="artistEmpty">Каталог загружается. Чарт появится, когда появятся данные.</p>')
+ function browse(key){
+  const ids=sets.get(key)||[]
+  if(ids.length)openCollection({name:key==='latest'?'Новые релизы':'В твоём вкусе',ids:ids.slice()})
  }
- function setFeed(value){feed=feedNames.some(x=>x[0]===value)?value:'forYou';genreFocus=''}
- function setGenre(index){if(index<0){genreFocus='';return}const value=visibleGenres[index];if(value)genreFocus=genreFocus===value?'':value}
- function artistQuery(index){return authors()[index]?.query||''}
+ function performer(t){
+  if(!t)return
+  const key=cleanKey(t.artist),tracks=songs.filter(x=>cleanKey(x.artist)===key&&!hidden(x)).sort((a,b)=>score(b)-score(a))
+  openCollection({name:t.artist,artist:t.artist,ids:tracks.map(x=>x.id)})
+ }
+ function follow(){
+  const name=collection?.artist
+  if(!name)return
+  const saved=S.following||[]
+  S.following=saved.includes(name)?saved.filter(x=>x!==name):[name,...saved]
+  save();renderMain()
+ }
+ function collectionPage(){
+  const list=valid(collection.ids),artist=collection.artist,first=list[0]
+  $('main').innerHTML='<header class="collectionHead">'+btn('return','back','Назад','round')+'<h1>'+esc(collection.name)+'</h1>'+
+   (list.length?btn('setlist','play','Слушать','playRound'):'')+'</header>'+
+   (artist&&first?'<div class="artistBanner">'+picture({...first,art:first.portrait||first.art})+button('follow',(S.following||[]).includes(artist)?'Отписаться':'Подписаться','primary')+'</div>':'')+
+   (list.length?trackRows('collection',list):'<p class="sub">Здесь пока нет доступных треков</p>')
+  markPlaying()
+ }
  function library(){
   const tabs=[['favorites','heart','Избранное',valid(S.fav).length],['history','clock','История',valid(S.history).length],['import5','down','Загрузки',downloads.size]]
-  $('main').innerHTML='<header><h1>Медиатека</h1>'+btn('pick','folder','Открыть файлы','round')+'</header><div class="libraryLinks">'+tabs.map(([a,n,l,num])=>button(a,icon(n)+'<strong>'+l+'</strong><small>'+num+'</small>'+icon('right'),'')).join('')+'</div><div class="sectionHead"><h2>Плейлисты</h2>'+(S.lists.length?btn('new','plus','Создать плейлист','round'):'')+'</div>'+
-   (S.lists.length?lists().replace('<h2>Плейлисты</h2>','').replace(button('new','+ Создать плейлист'), ''):button('new','Создать первый плейлист','emptyList'))+
-   (lost().length?'<h2>Забытое любимое</h2>'+throwback():'')+
-   (musicMode==='local'?'<h2>На устройстве</h2>'+rows(localSet):'')
+  const cards=tabs.map(([a,n,l,num])=>button(a,'<span>'+icon(n)+'</span><strong>'+l+'</strong><small>'+num+'</small>'+icon('right'),'')).join('')
+  const lists=S.lists.map((p,i)=>{
+   const covers=valid(p.ids).slice(0,4)
+   return '<div class="playlist">'+button('list:'+i,'<span class="mosaic">'+(covers.length===4?covers.map(pic).join(''):covers.length?pic(covers[0]):icon('queue'))+'</span><strong>'+esc(p.name)+'</strong><small>'+p.ids.length+'</small>','line')+btn('deleteList:'+i,'close','Удалить плейлист')+'</div>'
+  }).join('')
+  const followed=(S.following||[]).map(name=>{
+   const t=songs.find(t=>t.artist===name)
+   return button(t?'performer:'+t.id:'lookup:'+encodeURIComponent(name),esc(name),'artistChip')
+  }).join('')
+  $('main').innerHTML='<header><h1>Медиатека</h1>'+btn('pick','folder','Открыть файлы','round')+'</header><div class="libraryLinks">'+cards+'</div>'+
+   (followed?heading('Подписки')+'<div class="artistChips">'+followed+'</div>':'')+
+   heading('Плейлисты',lists?'new':'','Создать')+(lists||button('new',icon('plus')+'Создать плейлист','emptyList'))+
+   (lost().length?heading('Забытое любимое')+trackRows('lost',lost()):'')+
+   (musicMode==='local'?heading('На устройстве')+trackRows('local',localSet):'')
  }
+
  function preferences(){
-  const links=[['dj','dj','Auto DJ',S.mode],['eq','eq','Эквалайзер',S.enabled?S.eqName||'Свой':'Выкл.'],['studio','slope','Эволюция и повторы',''],['helpSearch','globe','Источники',''],['help','keys','Управление','']]
+  const links=[['artistSetup','vibe','Мои артисты',''],['dj','dj','Auto DJ',S.mode],['eq','eq','Эквалайзер',S.enabled?S.eqName||'Свой':'Выкл.'],['studio','slope','Эволюция и повторы',''],['helpSearch','globe','Источники',''],['help','keys','Управление','']]
   if(musicMode==='local')links.push(['live','globe','Вернуться к онлайн-музыке',''])
   else if(localSet.length)links.push(['computer','folder','Мои файлы',localSet.length])
   return '<div class="libraryLinks">'+links.map(([a,n,title,v])=>button(a,icon(n)+'<strong>'+title+'</strong><small>'+esc(v)+'</small>'+icon('right'),'')).join('')+'</div>'
@@ -144,7 +243,10 @@ window.waveUI = (() => {
  function intro(q,count){
   const pending=q&&(submitted!==q||Object.values(states).includes('…'))
   const status=mode4==='all'?'':button('filter4:all',filters.find(([k])=>k===mode4)[1]+icon('close'),'chip')
-  return status+(!q?'<div class="chips">'+mixNames.map((n,i)=>button('style4:'+i,n)).join('')+'</div>':'')+
+  const recent=(S.queries||[]).map(name=>button('lookup:'+encodeURIComponent(name),esc(name),'artistChip')).join('')
+  const profiles=q?[...new Map([...songs,...remoteHits].filter(t=>t.artist&&cleanKey(t.artist).includes(cleanKey(q))&&find(t.id)).map(t=>[cleanKey(t.artist),t])).values()].slice(0,4):[]
+  const matches=profiles.map(t=>button('performer:'+t.id,pic(t)+'<span>'+esc(t.artist)+'</span>','')).join('')
+  return status+(!q?'<div class="genres">'+mixNames.map((n,i)=>button('style4:'+i,'<img alt="" src="'+photos[coverIds[i]]+'">'+n,'')).join('')+'</div>'+(recent?heading('Недавно искали')+'<div class="artistChips">'+recent+'</div>':''):matches?heading('Артисты')+'<div class="people">'+matches+'</div>':'')+
    '<div class="sectionHead" role="status"><h2>'+(q?'Результаты':'В библиотеке')+'</h2>'+(pending?'<i class="spin" aria-label="Ищу"></i>':'<small>'+count+'</small>')+'</div>'
  }
  function result(t,i){
@@ -159,15 +261,19 @@ window.waveUI = (() => {
    (candidate4(t)&&!t.demo&&!isReady(t)?button('inspectResult','Проверить для DJ'):'')+'</div>'
  }
  function ratings(){
-  if(!radio)return ''
+
   const state=rating4(cur)
   return '<div class="ratings" aria-label="Оценка трека">'+
    '<button class="rate '+(state==='like'?'selected':'')+'" data-a="rateUp:'+esc(cur.id)+'" aria-pressed="'+(state==='like')+'">'+icon('thumbUp')+' Нравится</button>'+
    '<button class="rate '+(state==='dislike'?'rejected':'')+'" data-a="rateDown:'+esc(cur.id)+'" aria-pressed="'+(state==='dislike')+'">'+icon('thumbDown')+' Не нравится</button></div>'
  }
  function mini(){
+  syncHero();markPlaying()
+  const show=!!(loading||d||stream||youtubeEmbeddedTrack||S.history.includes(cur.id))
+  document.body.classList.toggle('hasPlayer',show)
+  if(!show){$('footer').innerHTML=navigation();updateIOSAudioDock();return}
   const volume=muted?0:Math.round(S.level*100)
-  $('footer').innerHTML='<div class="mini"><button class="line" data-a="open">'+pic(cur)+info(cur)+'</button>'+heart(cur)+
+  $('footer').innerHTML='<div class="mini"><span class="miniTint">'+pic(cur)+'</span><button class="line" data-a="open">'+pic(cur)+info(cur)+'</button>'+heart(cur)+
    '<div class="transport">'+btn('prev','prev','Назад')+playBtn('go')+btn('next','next','Далее')+'</div>'+
    '<div class="timeline"><span id="deskTime">0:00</span><input id="seekDesk" aria-label="Перемотка" type="range" min="0" max="1000" value="0"><span id="deskEnd">'+(cur.duration?fmt(cur.duration):'—:—')+'</span></div>'+
    '<div class="aux">'+btn('queue','queue','Очередь')+'<button class="icon" data-a="mute" id="mute" aria-label="Звук">'+icon(volume?'speaker':'muted')+'</button><input id="soundLevel" aria-label="Громкость" type="range" min="0" max="100" value="'+volume+'"></div><div id="bar"></div></div>'+navigation()
@@ -194,10 +300,10 @@ window.waveUI = (() => {
   const visual=video?youtubeInlineVideo(cur):'<div class="art" style="background-image:url('+art(cur)+')"><img src="'+cover+'" alt="">'+(other?'<img class="nextArt" alt="" src="'+incoming+'">':'')+'</div>'
   const label=radio?'Почерк':video?'YouTube':(cur.origin||'Guapo Music')
   const head='<div class="spread">'+btn('shrink','down','Свернуть')+button(radio?'wave':'queue',esc(label)+icon('down'),'label')+btn('more:'+cur.id,'more','Действия')+'</div>'
-  const detail='<div><div class="spread">'+info(cur)+heart(cur)+'</div>'+ratings()+(loading?'<small id="waitText" role="status">Загрузка…</small>':transportState())+'</div>'
+  const detail='<div><div class="spread">'+button('performer:'+cur.id,info(cur),'artistLink')+heart(cur)+'</div>'+ratings()+(loading?'<small id="waitText" role="status">Загрузка…</small>':transportState())+'</div>'
   const wave='<div><canvas class="wave" width="840" height="90" tabindex="0" role="slider" aria-label="Позиция" aria-valuemin="0"></canvas><div class="spread times"><span id="time"></span><span id="endTime"></span></div></div>'
   const controls='<div class="controls">'+btn('prev','prev','Назад')+playBtn('go')+btn('next','next','Далее')+'</div>'
-  const tools='<div class="spread tools">'+button('soundTools',icon('eq')+' Звук','')+button('queue',icon('queue')+' Очередь','')+'</div>'
+  const tools='<div class="spread tools">'+button('soundTools',icon('eq')+' Звук','')+button('dj',icon('dj')+' Auto DJ','')+button('queue',icon('queue')+' Очередь','')+'</div>'
   root.innerHTML='<img class="back" src="'+cover+'" alt="">'+(other?'<img class="back incoming" style="opacity:0" src="'+incoming+'" alt="">':'')+'<div class="deck">'+head+visual+detail+wave+controls+tools+'</div>'
   if(video){
    const frame=$('#youtubeInlineFrame')
@@ -213,6 +319,7 @@ window.waveUI = (() => {
  }
  const ytOrigin='https://www.youtube-nocookie.com'
  function syncPlayback(){
+  syncHero();markPlaying()
   document.querySelectorAll('button[data-a="toggle"]').forEach(b=>{
    b.innerHTML=icon(playing?'pause':'play');b.setAttribute('aria-label',playing?'Пауза':'Играть')
   })
@@ -272,12 +379,12 @@ window.waveUI = (() => {
    if(d?.wave){
     for(let i=0;i<100;i++){
      const h=Math.min(88,6+(d.wave[cur.demo?i*4%100:i]||0)*82)
-     c.fillStyle=i/100<pct?'#daff4f':'#ffffff65'
+     c.fillStyle=i/100<pct?'#f3d09f':'#ffffff65'
      c.fillRect(8.4*i,45-h/2,5,h)
     }
    }else{
     c.fillStyle='#ffffff4d';c.fillRect(0,41,840,8)
-    c.fillStyle='#daff4f';c.fillRect(0,41,840*pct,8)
+    c.fillStyle='#f3d09f';c.fillRect(0,41,840*pct,8)
     c.beginPath();c.arc(clamp(840*pct,11,829),45,11,0,Math.PI*2);c.fill()
    }
   }
@@ -293,6 +400,7 @@ window.waveUI = (() => {
  }
  function init(){
   document.title='guapo music'
+  icons.ranking='M4 20V12M12 20V4M20 20V8'
   icons.spark='M12 2L15.4 8.6L22 12L15.4 15.4L12 22L8.6 15.4L2 12L8.6 8.6Z M12 7V17M7 12H17'
   icons.arrow='M3 12H21M14 5L21 12L14 19'
   icons.tune='M3 7H7M12 7H21M3 17H13M18 17H21M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0'
@@ -305,8 +413,7 @@ window.waveUI = (() => {
   document.addEventListener('error',e=>{
    const img=e.target
    if(img.tagName==='IMG'&&img.src.startsWith('https:')){
-    const bg=img.style.backgroundImage
-    img.src=bg?bg.slice(5,-2):art(cur)
+    if(!img.closest('.labelArt,.atmosphere'))img.src=img.dataset.fallback||art(cur)
    }
   },true)
   window.addEventListener('message',onVideoMessage)
@@ -315,5 +422,5 @@ window.waveUI = (() => {
    progress(true)
   })
  }
- return {init,picture,header,home,chartPage,setFeed,setGenre,artistQuery,mixIds,library,preferences,searchPage,filterPanel,intro,result,options,mini,full,progress,soundTools}
+ return {init,displayTitle,picture,header,home,chartPage,pressHero,playSet,browse,filterChart,performer,follow,collectionPage,library,preferences,searchPage,filterPanel,intro,result,options,mini,full,progress,soundTools}
 })()
