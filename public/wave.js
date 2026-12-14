@@ -37,7 +37,7 @@ window.waveUI = (() => {
  }
  // Keep the order the listener saw even when another batch of results arrives.
  const sets=new Map()
- let chartGenre='',chartGenres=[],featured=null
+ let chartGenre='',chartGenres=[],featured=null,personalChart=false
  function remember(key,list){sets.set(key,list.map(t=>t.id))}
  function playSet(key,id){
   const ids=sets.get(key)||[],index=id?ids.indexOf(id):0
@@ -68,7 +68,8 @@ window.waveUI = (() => {
  function cleanChartTrack(t){
   if(t.origin!=='Audius'||!t.id||t.duration<100||t.duration>720)return false
   const plays=Number(t.playCount)||0,likes=Number(t.favoriteCount)||0,reposts=Number(t.repostCount)||0
-  if(plays<250&&likes+reposts<60)return false
+  const listenerPicked=(typeof artistFit==='function'&&artistFit(t)>0)||(typeof backedByUser==='function'&&backedByUser(t))||S.history.includes(t.id)
+  if(!listenerPicked&&(plays<500||likes+reposts<40))return false
   if(unsuitableMix(t)||instrumentalCandidate(t))return false
   const title=cleanKey(t.title)
   if(/\b(?:remix|bootleg|edit|cover|version|mashup|live|slowed|speed up|reaction|(?:type|trap|rap|guitar|piano|melodic|drill|phonk|lofi|rnb|hip.?hop) beats?|instrumental|karaoke|snippet|preview)\b|ремикс|кавер|версия|замедлен|ускорен|минус|бит/.test(title))return false
@@ -77,52 +78,52 @@ window.waveUI = (() => {
  }
  function catalogChart(list){
   const pool=list.filter(cleanChartTrack)
-  const ranked=pool.map(t=>{
+  const trendOrder=new Map(audiusTrending.map((t,i)=>[t.id,i]))
+  const ranked=pool.map((t,index)=>{
    const plays=Math.max(0,Number(t.playCount)||0)
    const likes=Math.max(0,Number(t.favoriteCount)||0)
    const reposts=Math.max(0,Number(t.repostCount)||0)
-   const age=t.releaseAt?Math.max(1,(Date.now()-Date.parse(t.releaseAt))/86400000):120
+   const released=Date.parse(t.releaseAt||''),age=Number.isFinite(released)?Math.max(1,(Date.now()-released)/86400000):120
    const velocity=Math.log1p(plays+likes*3+reposts*2)/Math.sqrt(age)
    const quality=recommendationQuality(t)
-   return {t,score:velocity+quality*1.1}
+   const preference=typeof artistFit==='function'?artistFit(t):0
+   const listenerPicked=preference>0||(typeof backedByUser==='function'&&backedByUser(t))||S.history.includes(t.id)
+   const trendRank=trendOrder.get(t.id)
+   return {t,score:listenerPicked?100+preference*5+quality:trendRank!==undefined?50-trendRank/25+quality*.05:velocity+quality*1.1+preference*1.5}
   }).sort((a,b)=>b.score-a.score)
-  const chosen=[],artists=new Set()
+  const chosen=[],artists=new Set(),tracks=new Set()
   for(const entry of ranked){
    const artist=cleanKey(entry.t.artist)
-   if(artists.has(artist))continue
-   chosen.push(entry);artists.add(artist)
+   const title=cleanKey(displayTitle(entry.t)),song=artist+'|'+title
+   if(artists.has(artist)||tracks.has(song))continue
+   chosen.push(entry);artists.add(artist);tracks.add(song)
    if(chosen.length>=50)break
   }
   return chosen.map(x=>x.t)
  }
- function artists(chart){
-  const people=new Map()
-  for(const t of chart){
-   const key=cleanKey(t.artist)
-   if(!people.has(key))people.set(key,t)
-  }
-  return [...people.values()].slice(0,10)
+ function chartSource(fallback){
+  const base=audiusTrending.length?audiusTrending:fallback
+  const personal=fallback.filter(t=>t.origin==='Audius'&&((typeof artistFit==='function'&&artistFit(t)>0)||(typeof backedByUser==='function'&&backedByUser(t))||S.history.includes(t.id))&&cleanChartTrack(t))
+  personalChart=personal.length>0
+  const ids=new Set(),merged=[]
+  for(const t of [...personal,...base])if(t?.id&&!ids.has(t.id)){ids.add(t.id);merged.push(t)}
+  return merged
  }
- function artistShelf(chart){
-  const people=artists(chart)
-  if(!people.length)return ''
-  return '<section>'+heading('Артисты')+'<div class="people">'+people.map(t=>
-   '<button data-a="performer:'+t.id+'">'+(t.portrait?picture({...t,art:t.portrait}):pic(t))+'<span>'+esc(t.artist)+'</span></button>').join('')+'</div></section>'
- }
+ function chartTitle(){return personalChart?'Твой чарт':audiusTrending.length?'Популярное в Audius':'Каталог Audius'}
  function chartPage(){
-  const all=catalogChart(eligible())
+  const all=catalogChart(chartSource(eligible()))
   chartGenres=['',...new Set(all.map(t=>t.genre).filter(Boolean))]
   if(!chartGenres.includes(chartGenre))chartGenre=''
   const list=all.filter(t=>!chartGenre||t.genre===chartGenre).slice(0,50)
   const filters=chartGenres.map((g,i)=>button('chartGenre:'+i,esc(g||'Все'),g===chartGenre?'chosen':'')).join('')
-  replace($('main'),'<header><h1>Чарт</h1>'+(list.length?btn('listenSet:ranking','play','Слушать чарт','playRound'):'')+'</header>'+
+  replace($('main'),'<header><h1>'+chartTitle()+'</h1>'+(list.length?btn('listenSet:ranking','play','Слушать подборку','playRound'):'')+'</header>'+
    (list.length?'<div class="genreFilter">'+filters+'</div>'+trackRows('ranking',list,{ranked:true})+
-   '<p class="sub">По прослушиваниям, лайкам и репостам в доступном каталоге Audius.</p>':empty()))
+   '<p class="sub">'+(personalChart?'Сначала выбранные артисты, избранное и дослушанные треки; затем тренд Audius.':audiusTrending.length?'Недельный тренд независимого каталога Audius.':'Подборка отсортирована по откликам в открытом каталоге Audius.')+'</p>':empty()))
   markPlaying()
  }
  function filterChart(i){chartGenre=chartGenres[i]||'';chartPage()}
  function empty(){
-  return audiusCatalogBusy||catalogBusy||window.guapoPreferredArtistsBusy?
+  return audiusCatalogBusy||catalogBusy||audiusTrendingBusy||window.guapoPreferredArtistsBusy?
    '<div class="skeleton" role="status" aria-label="Загружаем музыку"><i></i><i></i><i></i></div>':
    '<div class="empty">Пока нет подходящих треков.'+button('search','Найти музыку','primary')+'</div>'
  }
@@ -178,10 +179,18 @@ window.waveUI = (() => {
   if(featured){leaveWave();radio=true;queue=[];pin=null;blocked.clear();why='Твой персональный микс';start(featured,0,false,'station')}
  }
  function renderFeed(){
-  const list=eligible(),chart=catalogChart(list),mix=waveList(30,null,false).map(x=>x.t)
+  const list=eligible(),chart=catalogChart(chartSource(list)),mix=waveList(30,null,false).map(x=>x.t)
   featured=mix[0]
   syncHero()
-  const fresh=list.filter(t=>t.releaseAt&&Date.parse(t.releaseAt)<=Date.now()).sort((a,b)=>Date.parse(b.releaseAt)-Date.parse(a.releaseAt))
+  const releaseCutoff=Date.now()-45*86400000,releaseSeen=new Set()
+  const releasePool=(S.artists||[]).length?list.filter(t=>typeof artistFit==='function'&&artistFit(t)>0):list
+  const fresh=releasePool.filter(t=>{
+   const released=Date.parse(t.releaseAt||'')
+   if(!Number.isFinite(released)||released>Date.now()||released<releaseCutoff)return false
+   const identity=cleanKey(t.artist)+'|'+cleanKey(t.album||displayTitle(t))
+   if(releaseSeen.has(identity))return false
+   releaseSeen.add(identity);return true
+  }).sort((a,b)=>Date.parse(b.releaseAt)-Date.parse(a.releaseAt))
   const recent=valid(S.history)
   const picks=mix.filter(t=>t!==(radio&&(d||stream||loading)?cur:featured))
   if(!picks.length)picks.push(...mix)
@@ -189,12 +198,12 @@ window.waveUI = (() => {
   const left=heading('В твоём звуке',picks.length?'browse:taste':'')+(picks.length?
    '<div class="tasteGrid">'+picks.slice(0,4).map((t,i)=>'<button class="tasteCard tasteCard'+i+'" data-a="listenSet:taste:'+esc(t.id)+'">'+picture(t)+'<span class="tasteShade"></span><span class="tasteCopy"><small>'+esc(t.genre||'ПОДБОРКА')+'</small><strong>'+esc(displayTitle(t))+'</strong><span>'+esc(t.artist)+'</span>'+sonicMeta(t)+'</span><i class="tastePlay">'+icon('play')+'</i></button>').join('')+'</div>'
    :empty())
-  const right=chart.length?heading('Чарт','chart')+trackRows('top',chart.slice(0,50),{limit:5,ranked:true}):''
+  const right=chart.length?heading(chartTitle(),'chart')+trackRows('top',chart.slice(0,50),{limit:5,ranked:true}):audiusTrendingBusy?heading(chartTitle())+'<div class="skeleton"><i></i><i></i><i></i></div>':''
   replace($('#taste'),left)
   replace($('#top'),right)
   replace($('#recent'),shelfView('Продолжить','recent',recent,'history'))
-  replace($('#newMusic'),shelfView('Новые релизы','latest',fresh,'browse:latest'))
-  replace($('#artists'),artistShelf(chart))
+  replace($('#newMusic'),fresh.length?shelfView('Новые релизы','latest',fresh,'browse:latest'):(S.artists||[]).length?'<section>'+heading('Новые релизы')+'<p class="sub">За последние 45 дней новых релизов выбранных артистов не нашлось.</p></section>':'' )
+  replace($('#artists'),'')
   const chosen=(S.artists||[]).map(id=>artistChoices.find(a=>a[0]===id)).filter(Boolean)
   replace($('#seeds'),heading('Твои артисты','artistSetup',chosen.length?'Изменить':'Выбрать')+
    '<div class="artistChips">'+chosen.map(([id,name])=>button('artistSearch:'+id,esc(name),'artistChip')).join('')+'</div>')

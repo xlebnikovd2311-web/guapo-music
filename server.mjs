@@ -4,9 +4,11 @@ import {readFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {once} from 'node:events'
 import {spawn} from 'node:child_process'
+import {analyzePcm} from './audio-analysis.mjs'
 const env=process.env, port=Number(env.PORT)||4173
 const tracks=['Cold Funk','Chill Wave','Funkorama','Cut and Run','Killing Time','Hustle','Club Diver','Local Forecast','Wallpaper','EDM Detection Mode','The Complex']
 const config={guapo:4,archive:true,openverse:false,ccmixter:false,youtube:env.YTDLP_ENABLED==='1'||!!env.YOUTUBE_API_KEY,youtubeYtdlp:env.YTDLP_ENABLED==='1',soundcloud:!!(env.SOUNDCLOUD_CLIENT_ID&&env.SOUNDCLOUD_CLIENT_SECRET)}
+const analysisCache=new Map(),analysisPending=new Map()
 const types={'index.html':'text/html','manifest.webmanifest':'application/manifest+json','icon.svg':'image/svg+xml','sw.js':'text/javascript','stems.js':'text/javascript','catalog.json':'application/json','vocals.onnx':'application/octet-stream'}
 const waveAssets={'pocherk.woff2':'font/woff2','playfair-OFL.txt':'text/plain','wave.css':'text/css','wave.js':'text/javascript','telegram.js':'text/javascript','ribbon.webp':'image/webp','manrope.woff2':'font/woff2','manrope-OFL.txt':'text/plain'}
 let credential,refresh
@@ -29,6 +31,39 @@ async function curlJson(url,opts={}){
  const result=await curl(url,{...opts,maxBytes:3000000})
  if(result.status<200||result.status>=300)throw Error('HTTP '+result.status)
  return JSON.parse(result.body.toString('utf8'))
+}
+function decodeForAnalysis(bytes){
+ return new Promise((resolve,reject)=>{
+  const child=spawn('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-threads','1','-i','pipe:0','-t','45','-vn','-ac','1','-ar','22050','-f','f32le','pipe:1'],{stdio:['pipe','pipe','pipe']})
+  const chunks=[];let size=0,stderr='',done=false
+  const finish=(error,result)=>{if(done)return;done=true;clearTimeout(timer);if(error)reject(error);else resolve(result)}
+  const timer=setTimeout(()=>{child.kill('SIGKILL');finish(Error('decoder timeout'))},12000)
+  child.stdout.on('data',data=>{size+=data.length;if(size>5_000_000){child.kill('SIGKILL');finish(Error('decoder output too large'));return}chunks.push(data)})
+  child.stderr.on('data',data=>{if(stderr.length<500)stderr+=data.toString()})
+  child.on('error',error=>finish(error))
+  child.on('close',code=>{
+   if(code!==0)return finish(Error('decoder failed '+stderr.slice(0,200)))
+   try{finish(null,analyzePcm(Buffer.concat(chunks)))}catch(error){finish(error)}
+  })
+  child.stdin.on('error',()=>{})
+  child.stdin.end(bytes)
+ })
+}
+async function analyzeAudius(id){
+ const cached=analysisCache.get(id)
+ if(cached&&cached.until>Date.now())return cached.result
+ if(analysisPending.has(id))return analysisPending.get(id)
+ if(analysisPending.size>=2)throw Error('analysis busy')
+ const job=(async()=>{
+  const response=await curl('https://api.audius.co/v1/tracks/'+encodeURIComponent(id)+'/stream?app_name=GuapoMusic',{timeout:18000,maxBytes:16000000})
+  if(response.status<200||response.status>=300||!/^audio\/|^application\/octet-stream/i.test(response.type))throw Error('audio unavailable')
+  const result=await decodeForAnalysis(response.body)
+  analysisCache.set(id,{result,until:Date.now()+30*86400000})
+  while(analysisCache.size>1000)analysisCache.delete(analysisCache.keys().next().value)
+  return result
+ })()
+ analysisPending.set(id,job)
+ try{return await job}finally{analysisPending.delete(id)}
 }
 function runYtDlp(args,{timeout=18000,maxBytes=2500000}={}){
  return new Promise((resolve,reject)=>{
@@ -249,6 +284,11 @@ export async function handle(req,res){
   if(req.method!=='GET'||(!localHost&&!railwayHost)||req.headers['sec-fetch-site']==='cross-site'&&req.headers['sec-fetch-dest']!=='document')return json(403,{})
   const u=new URL(req.url,'http://localhost'),path=u.pathname
   if(path==='/api/config')return json(200,config)
+  const analysis=path.match(/^\/api\/analyze\/audius\/([a-z0-9_-]{1,80})$/i)
+  if(analysis){
+   try{return json(200,await analyzeAudius(analysis[1]))}
+   catch(error){if(error.message==='analysis busy')return json(429,{error:'analysis busy'});throw error}
+  }
   if(path.startsWith('/api/recording/')){
    const url=streams.get(path.slice(15))
    if(!url)return json(404,{})

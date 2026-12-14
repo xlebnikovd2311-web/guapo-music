@@ -285,7 +285,8 @@ function mixerTrack(row,i){
 }
 async function independentCatalog(epoch){
  const now=Date.now()
- if(now-audiusCatalogAt<20*60*1000)return
+ const trendingTask=loadAudiusTrending()
+ if(now-audiusCatalogAt<20*60*1000){await trendingTask;return}
  const topics=['hip hop vocals','russian hip hop','phonk','trap','r&b vocals','russian rock vocals']
  if(design&&!S.artists?.length)topics.unshift('Скриптонит','Miyagi & Andy Panda','Ноггано')
  const fetchAudius=async term=>{
@@ -321,9 +322,10 @@ async function independentCatalog(epoch){
   return tracks
  }))
  applyTracks(results.flatMap(r=>r.status==='fulfilled'?r.value:[]))
+ await trendingTask
  audiusCatalogBusy=false;refreshHome()
 }
-let musicMode='live',statusText='',online=[],audiusBusy=false,audiusError='',audioSearch='',requestNum=0,liveEpoch=0,catalogBusy=false,audiusCatalogBusy=false,audiusCatalogAt=0,audiusLibrary=[]
+let musicMode='live',statusText='',online=[],audiusBusy=false,audiusError='',audioSearch='',requestNum=0,liveEpoch=0,catalogBusy=false,audiusCatalogBusy=false,audiusCatalogAt=0,audiusLibrary=[],audiusTrending=[],audiusTrendingAt=0,audiusTrendingBusy=false,audiusTrendingTask=null
 const provider='https://api.audius.co/v1'
 const plain=(v,n=100)=>typeof v==='string'?v.replace(/[\x00-\x1f]/g,' ').slice(0,n).trim():''
 function https(v){
@@ -630,6 +632,21 @@ function audiusTrack(x){
  if(!/^[a-z0-9_-]+$/i.test(id)||!/^\/[^/]/.test(slug)||slug.includes('\\')||!artist||!title||!Number.isFinite(duration)||duration<50||duration>900||x.is_streamable===false||x.is_delete||x.is_stream_gated||x.stream_conditions?.purchase||x.is_unlisted)return
  return creditTrack({id:'au'+id,i:Number(x.track_id)||0,portrait:https(x.user?.profile_picture?.['480x480']||x.user?.profile_picture?.['150x150']),art:design?https(x.artwork?.['480x480']||x.artwork?.['150x150']):'',title,artist,album:plain(x.album?.title||x.album)||'Audius · '+artist,duration,releaseAt:plain(x.release_date,50),tags:plain(x.tags,1200),mood:plain(x.mood,120),playCount:Number(x.play_count)||0,favoriteCount:Number(x.favorite_count)||0,repostCount:Number(x.repost_count)||0,source:'https://audius.co'+slug,origin:'Audius',sourceId:'audius',audio:provider+'/tracks/'+id+'/stream?app_name=GuapoMusic',remote:true,energy:50,bpm:0,key:null,genre:genre4([x.genre,x.mood,x.tags,title].filter(Boolean).join(' '))})
 }
+async function loadAudiusTrending(force=false){
+ if(audiusTrendingTask)return audiusTrendingTask
+ if(!force&&Date.now()-audiusTrendingAt<15*60*1000)return Promise.resolve(audiusTrending)
+ audiusTrendingBusy=true;refreshHome()
+ audiusTrendingTask=(async()=>{
+  const result=await requestMedia(provider+'/tracks/trending?time=week&limit=25&app_name=GuapoMusic','json',16000)
+  const tracks=(Array.isArray(result?.data)?result.data:[]).map(audiusTrack).filter(Boolean)
+  for(const t of tracks)t.genre=genre4([t.genre,t.mood,t.tags,t.title].filter(Boolean).join(' '))
+  if(tracks.length){insertSongs(tracks);audiusTrending=tracks.map(t=>find(t.id)||t);audiusLibrary=songs.filter(t=>t.origin==='Audius')}
+  audiusTrendingAt=Date.now();return audiusTrending
+ })().catch(()=>{audiusTrendingAt=0;return audiusTrending}).finally(()=>{
+  audiusTrendingBusy=false;audiusTrendingTask=null;refreshHome()
+ })
+ return audiusTrendingTask
+}
 async function getAudius(q=''){
  const epoch=++requestNum
  audioSearch=plain(q,90);audiusBusy=true;online=[];audiusError='';showAudius()
@@ -746,19 +763,23 @@ function estimateKey(buffer){
   }
  }
  const profiles=[
-  [.171,.098,.137,.107,.194,.102,.131,.109,.131,.104,.129,.125],
-  [.15,.132,.157,.102,.105,.139,.108,.188,.107,.144,.103,.131]
+  [6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],
+  [6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17]
  ]
+ const mean=chroma.reduce((sum,value)=>sum+value,0)/12
+ const spread=Math.sqrt(chroma.reduce((sum,value)=>sum+(value-mean)**2,0))
  let best=null,second=-Infinity
  for(let mode=0;mode<2;mode++)for(let root=0;root<12;root++){
+  const profile=profiles[mode],profileMean=profile.reduce((sum,value)=>sum+value,0)/12
+  const profileSpread=Math.sqrt(profile.reduce((sum,value)=>sum+(value-profileMean)**2,0))
   let score=0
-  for(let i=0;i<12;i++)score+=chroma[(i+root)%12]*profiles[mode][i]
+  for(let i=0;i<12;i++)score+=(chroma[(i+root)%12]-mean)*(profile[i]-profileMean)
+  score=spread&&profileSpread?score/(spread*profileSpread):0
   if(best&&score<=best.score){second=Math.max(second,score);continue}
   if(best)second=Math.max(second,best.score)
   best={root,mode,score}
  }
- const total=chroma.reduce((a,b)=>a+b,0)
- if(!best||!total||best.score/total<.085||(best.score-second)/total<.002)return null
+ if(!best||best.score<.08||best.score-second<.003)return null
  return pitchNames[best.root]+(best.mode?' мин':' маж')
 }
 function analyzeTrack(t,b){
@@ -1078,6 +1099,23 @@ function failedView(t){
  const report=t.remote&&lastFault?'<p class="sub">'+esc(t.origin)+' · '+esc(lastFault)+'</p>':''
  return `<p class="sub">${esc(t.artist)} · ${esc(t.title)}</p><p>${esc(loadError)}. ${playDenied?'Запусти воспроизведение вручную.':'Не удалось получить аудио. Можно повторить запрос или выбрать другой источник.'}</p><div class="chips">${button('retry',playDenied?'Играть':'Повторить','on')}${nextAvailable(t,false)?button('alternate','Другой трек'):''}${button('import5','Загрузить музыку','on')}${button('pick','Открыть файлы')}</div>${report}`
 }
+const serverAnalysisRequests=new Map()
+function requestServerAnalysis(t){
+ if(t?.origin!=='Audius'||!/^au[a-z0-9_-]{1,80}$/i.test(t.id)||t.bpm>0&&t.key)return
+ if(serverAnalysisRequests.has(t.id))return
+ const request=fetch('/api/analyze/audius/'+encodeURIComponent(t.id.slice(2)),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'})
+  .then(response=>response.ok?response.json():null)
+  .then(meta=>{
+   if(!meta||!Number.isFinite(Number(meta.bpm)))return
+   const track=find(t.id)||t
+   if(Number(meta.bpm)>0)track.bpm=Math.max(0,Number(meta.bpm)||0)
+   if(typeof meta.key==='string'&&meta.key)track.key=meta.key
+   renderPlayer()
+   if(!collection&&(tab==='home'||tab==='chart'))renderMain()
+  }).catch(()=>{}).finally(()=>serverAnalysisRequests.delete(t.id))
+ serverAnalysisRequests.set(t.id,request)
+ if(serverAnalysisRequests.size>200)serverAnalysisRequests.delete(serverAnalysisRequests.keys().next().value)
+}
 
 function initAudio(){
  if(!ctx){
@@ -1269,6 +1307,7 @@ async function start(t,offset=0,back=false,kind='auto',continuation=false){
  if(cur!==t&&!back&&(d||stream||wasVideo))trail.push(cur.id)
  disposeStream();stop(d);stop(other);other=d=null;resetPlan();listen=null
  loading=true;playing=false;cur=t;S.position=offset;busySince=Date.now()
+ requestServerAnalysis(t)
  lastFault='';sourceStage=skips?'Другая запись · '+(skips+1)+'/3':'Загрузка аудио'
  renderPlayer()
  // Start HTML media synchronously from the user's tap on iOS. Web Audio
