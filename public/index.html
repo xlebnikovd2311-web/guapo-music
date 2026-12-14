@@ -213,6 +213,7 @@ button:active{transform:scale(.965)}
 .importBanner{display:flex;align-items:center;gap:8px;margin:17px 0 7px;padding:12px 14px;border:1px solid #ffffff16;background:linear-gradient(110deg,#242920,#151616);border-radius:16px}.importBanner .line{flex:1;min-width:0}.importBanner .listenIcon{background:#ddff62;color:#111;border-radius:50%}.importBanner .copy small{font-size:12px}.importBanner button{font-size:13px}.importBanner .on{display:flex;align-items:center;gap:6px}.importBanner svg{width:18px;height:18px}@media(max-width:415px){.importBanner{padding:10px 8px}.importBanner .line{gap:7px}.importBanner .listenIcon{width:29px;height:29px}.importBanner button{font-size:12px}}
 #iosAudioDock{position:fixed;z-index:1;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;clip-path:inset(50%)}#iosAudioDock[hidden]{display:none!important}#iosAudioDock audio{display:block;width:1px;height:1px;opacity:0}.deviceVolume{font-size:12px;color:#aaa}
 .youtubeNow{display:flex;align-items:center;gap:13px;margin:0 0 15px;padding:12px;border:1px solid #ffffff12;border-radius:16px;background:linear-gradient(112deg,color-mix(in srgb,var(--a) 25%,#202023),#171719 75%);box-shadow:inset 0 1px #ffffff08}.youtubeArt{position:relative;width:58px;height:58px;flex:none;border-radius:11px;overflow:hidden;background:#27272a}.youtubeArt img{width:100%;height:100%;object-fit:cover}.youtubeCopy{min-width:0;flex:1}.youtubeEyebrow{display:flex;align-items:center;gap:7px;margin-bottom:4px;color:var(--signal);font-size:9px;font-weight:750;letter-spacing:.15em;text-transform:uppercase}.youtubeEyebrow i{width:6px;height:6px;border-radius:50%;background:var(--signal);box-shadow:0 0 12px var(--signal);animation:youtubePulse 1.4s ease-in-out infinite alternate}.youtubeCopy strong,.youtubeCopy small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.youtubeCopy strong{font-size:16px}.youtubeCopy small{margin-top:3px;color:#b9b9be;font-size:12px}.youtubeNow .youtubeMark{width:31px;height:31px;flex:none;color:#ffffffb8}.youtubeFrame{position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;border-radius:16px;background:#080809;box-shadow:0 14px 36px #0006,inset 0 0 0 1px #ffffff14}.youtubeFrame iframe{position:absolute;inset:0;display:block;width:100%;height:100%;border:0}.youtubeNote{display:flex;align-items:flex-start;gap:8px;margin:12px 2px 6px;color:#9e9ea5;font-size:12px;line-height:1.5}.youtubeNote svg{width:15px;height:15px;flex:none;color:var(--signal);margin-top:1px}@keyframes youtubePulse{to{opacity:.42;transform:scale(.75)}}@media(prefers-reduced-motion:reduce){.youtubeEyebrow i{animation:none}}
+.youtubeInlineVideo{position:relative;align-self:center;width:min(100%,72vh);aspect-ratio:16/9;overflow:hidden;border-radius:18px;background:#080809;box-shadow:0 20px 55px #0008,inset 0 0 0 1px #ffffff18}.youtubeInlineVideo iframe{position:absolute;inset:0;display:block;width:100%;height:100%;border:0}.youtubeEmbedded .deck{grid-template-rows:auto auto auto auto auto auto}.youtubeEmbedded .youtubeInlineVideo{width:min(100%,72vh)}@media(min-width:850px){.youtubeEmbedded .youtubeInlineVideo{grid-column:1;grid-row:2/6;align-self:center;width:100%;max-height:68vh}}
 </style></head><body><input id="files" type="file" accept="audio/*,.wav,.mp3,.ogg,.m4a,.flac,.opus" hidden multiple><div id="drop">Добавить в guapo</div><div id="sidebar"></div><main><p>Загружаю guapo music…</p></main><footer></footer><section id="full"></section><div id="iosAudioDock" hidden></div><div id="veil" hidden><aside role="dialog" aria-modal="true"></aside></div><div id="toast" role="status"></div><script>
 const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v)),tau=Math.PI*2,rand=s=>()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296)
 const genres=['Хип-хоп','Трэп','R&B','Фонк'],colors=['#fa6933','#a58bf8','#ec7999','#8cbd77','#63ade7','#efb754','#acbfc8','#cf655a']
@@ -818,7 +819,7 @@ function wireWindows(){
 }
 
 
-let lastFault='',stream=null,streamOnly=new Set(),skips=0,slowTimer=0,stalled=false,sessionCutoff=0,playDenied=false,sourceStage=''
+let lastFault='',stream=null,streamOnly=new Set(),skips=0,slowTimer=0,stalled=false,sessionCutoff=0,playDenied=false,sourceStage='',youtubeEmbeddedTrack=null
 function updateIOSAudioDock(){
  const dock=$('#iosAudioDock'),active=iosAudioDevice()&&!!stream&&!!stream.controls
  if(!dock)return
@@ -854,6 +855,24 @@ function playReserve(t,k){
  start(backup,0,false,'auto',true)
  return true
 }
+function youtubeEmbedUrl(t){
+ const u=new URL('https://www.youtube-nocookie.com/embed/'+t.videoId)
+ u.searchParams.set('autoplay','1');u.searchParams.set('playsinline','1');u.searchParams.set('rel','0');u.searchParams.set('controls','1');u.searchParams.set('enablejsapi','1');u.searchParams.set('origin',location.origin)
+ return u.href
+}
+function youtubeCommand(func){
+ const frame=$('#youtubeInlineFrame')
+ try{frame?.contentWindow?.postMessage(JSON.stringify({event:'command',func,args:[]}), 'https://www.youtube-nocookie.com')}catch{}
+}
+function youtubeInlineVideo(t){
+ return '<div class="youtubeInlineVideo"><iframe id="youtubeInlineFrame" title="YouTube · '+esc(t.title)+'" src="'+esc(youtubeEmbedUrl(t))+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>'
+}
+function showYoutubeEmbed(t){
+ youtubeEmbeddedTrack=t;t.widget=youtubeEmbedUrl(t);blocked.add(t.id)
+ loading=false;playing=true;S.position=0;listen=null;loadError='';sourceStage='YouTube · встроено в guapo';record()
+ if(open)renderPlayer();else expand(true)
+ if(!collection&&tab==='home')renderMain()
+}
 let raceController
 async function waveAudio(t,deadline){
  // Two independent origins. Never start the loser.
@@ -878,10 +897,7 @@ function recoverTrack(t,k,kind,reason){
  playDenied=reason==='permission'
  if(!playDenied)blocked.add(t.id)
  if(t.origin==='YouTube'&&t.videoId){
-  t.widget='https://www.youtube-nocookie.com/embed/'+t.videoId+'?autoplay=1&playsinline=1&rel=0&controls=1'
-  loadError='Прямой поток недоступен; открыл официальный плеер YouTube'
-  renderPlayer();if(!collection&&tab==='home')renderMain()
-  sheet('embed4',t);return
+  showYoutubeEmbed(t);return
  }
  if(!playDenied&&automatic(t,kind)&&ctx?.state==='running'&&playReserve(t,k))return
  const chain=kind==='auto'&&radio&&!playDenied
@@ -1108,6 +1124,7 @@ function schedule(){
 }
 async function start(t,offset=0,back=false,kind='auto',continuation=false){
  if(!t)return
+ if(youtubeEmbeddedTrack){youtubeCommand('stopVideo');youtubeEmbeddedTrack=null;if(!open)$('#full').innerHTML=''}
  if(t.remote||t.local)blocked.delete(t.id)
  if(kind==='direct'&&d&&cur!==t&&listen&&listen.id===cur.id&&!listen.done){
  capture()
@@ -1149,6 +1166,7 @@ async function start(t,offset=0,back=false,kind='auto',continuation=false){
 }
 function toggle(){
  if(loading){cancelLoading();return}
+ if(youtubeEmbeddedTrack?.id===cur.id){playing=!playing;youtubeCommand(playing?'playVideo':'pauseVideo');renderMini();document.querySelectorAll('button[data-a="toggle"]').forEach(b=>{b.innerHTML=icon(playing?'pause':'play');b.setAttribute('aria-label',playing?'Пауза':'Играть')});return}
  if(stream){
  const a=stream
  if(!a.paused){a.pause();playing=false;renderPlayer()}
@@ -1503,7 +1521,7 @@ function serviceLink(q){
  let video
  if(host==='youtu.be')video=parts[0]
  if(['www.youtube.com','youtube.com','m.youtube.com','music.youtube.com','www.youtube-nocookie.com'].includes(host))video=parts[0]==='watch'?u.searchParams.get('v'):['shorts','embed','live'].includes(parts[0])?parts[1]:null
- if(/^[A-Za-z0-9_-]{11}$/.test(video||''))return {id:'yt'+video,origin:'YouTube',artist:'YouTube',title:'Открыть видео',source:'https://www.youtube.com/watch?v='+video,widget:'https://www.youtube-nocookie.com/embed/'+video}
+ if(/^[A-Za-z0-9_-]{11}$/.test(video||''))return {id:'yt'+video,videoId:video,origin:'YouTube',sourceId:'youtube',artist:'YouTube',title:'YouTube video',source:'https://www.youtube.com/watch?v='+video,audio:'/api/youtube/'+video,art:'https://i.ytimg.com/vi/'+video+'/hqdefault.jpg',remote:true,widget:'https://www.youtube-nocookie.com/embed/'+video}
 }
 function linkedTrack(v,id){
  const t=serviceLink(id==='youtube'?'https://www.youtube.com/watch?v='+v.id?.videoId:v.permalink_url)
@@ -1637,9 +1655,16 @@ function signalScore(t){
 function hit4(t){
  if(!t)return
  if(t.widget){
+  if(t.origin==='YouTube'&&t.videoId){if(!find(t.id))songs.push(t);action('track:'+t.id);return}
   if(loading)cancelLoading()
   if(playing&&(stream||d))toggle()
   sheet('embed4',t);return
+ }
+ if(submitted&&remoteHits.some(x=>x.id===t.id)){
+  const hits=shown.filter(x=>x.remote&&!x.widget),ids=new Set()
+  for(const x of hits)if(!find(x.id)&&!ids.has(x.id)){songs.push(x);ids.add(x.id)}
+  const atIndex=hits.findIndex(x=>x.id===t.id)
+  queue=hits.slice(atIndex+1).map(x=>x.id).filter((id,i,a)=>a.indexOf(id)===i)
  }
  if(!find(t.id)){
   if(musicMode!=='live'){const prev=query;changeSource('live');query=prev}
@@ -1657,7 +1682,7 @@ async function probe4(t){
   verified.add(t.id);badAudio.delete(t.id);streamOnly.delete(t.id);blocked.delete(t.id)
   if(musicMode==='live'&&t.remote&&!find(t.id))songs.push(t)
   notify('DJ Ready · '+t.title)
- }catch(e){badAudio.add(t.id);if(t.origin==='YouTube'&&t.videoId){t.widget='https://www.youtube-nocookie.com/embed/'+t.videoId+'?autoplay=1&playsinline=1&rel=0&controls=1';sheet('embed4',t);notify('Открыл встроенный плеер YouTube')}else notify('Не удалось прочитать аудио для DJ. Попробуй обычное воспроизведение.')}
+ }catch(e){badAudio.add(t.id);if(t.origin==='YouTube'&&t.videoId){showYoutubeEmbed(t);notify('Открыл встроенный плеер YouTube')}else notify('Не удалось прочитать аудио для DJ. Попробуй обычное воспроизведение.')}
  finally{verifyBusy='';search()}
 }
 function widget4(t){
@@ -1681,7 +1706,10 @@ function renderMini(){
 function renderPlayer(){
  document.body.style.setProperty('--a','#ddff62');renderMini()
  if(!open)return
- $('#full').innerHTML=`<img class="back" src="${art(cur)}" alt="">${other?`<img class="back incoming" style="opacity:0" src="${art(other.t)}" alt="">`:""}<div class="deck"><div class="spread">${btn('shrink','down','Свернуть')}<button data-a="${radio?'wave':'queue'}" class="label" id="now">Auto DJ · ${S.mode}</button>${btn('more:'+cur.id,'more','Действия')}</div><div class="art"><img src="${art(cur)}" alt="${esc(cur.title)}">${other?`<img class="nextArt" alt="" src="${art(other.t)}">`:""}<canvas id="pulse" width="600" height="90" aria-hidden="true"></canvas></div><div><div class="spread">${info(cur)}${heart(cur)}</div>${transportState()}<div class="mixLine">${button('vibe:'+(vibe?.id||cur.id),icon('vibe')+(vibe?'Вайб пойман':'Поймать вайб'),vibe?'selected':'')}<button id="mixBtn" data-a="mixNow">${icon('mix')}<span id="mixText">Свести сейчас</span></button></div></div><div><canvas class="wave" width="720" height="100" tabindex="0" role="slider" aria-label="Позиция" aria-valuemin="0" aria-valuemax="${Math.round(cur.duration)}"></canvas><div class="spread times"><span id="time"></span><span>${cur.duration?fmt(cur.duration):"—:—"}</span></div></div><div class="controls">${btn('prev','prev','Назад')}${playBtn('go')}${btn('next','next','Далее')}<button class="volumeMute" data-a="mute" aria-label="Включить или выключить звук">${icon(muted||S.level<.01?'muted':'speaker')}</button>${iosAudioDevice()&&stream?'<small class="deviceVolume">Громкость кнопками iPhone</small>':`<input id="playerSoundLevel" aria-label="Громкость плеера" type="range" min="0" max="100" value="${muted?0:Math.round(S.level*100)}">`}</div><div class="spread">${btn('dj','dj','Auto DJ','tool')}${btn('mixer','mixer','Вокал','tool')}${btn('eq','eq','Эквалайзер','tool')}${btn('queue','queue','Очередь','tool')}</div></div>`
+ $('#full').classList.toggle('youtubeEmbedded',youtubeEmbeddedTrack?.id===cur.id)
+ const visual=youtubeEmbeddedTrack?.id===cur.id?youtubeInlineVideo(cur):`<div class="art"><img src="${art(cur)}" alt="${esc(cur.title)}">${other?`<img class="nextArt" alt="" src="${art(other.t)}">`:""}<canvas id="pulse" width="600" height="90" aria-hidden="true"></canvas></div>`
+ $('#full').innerHTML=`<img class="back" src="${art(cur)}" alt="">${other?`<img class="back incoming" style="opacity:0" src="${art(other.t)}" alt="">`:""}<div class="deck"><div class="spread">${btn('shrink','down','Свернуть')}<button data-a="${radio?'wave':'queue'}" class="label" id="now">Auto DJ · ${S.mode}</button>${btn('more:'+cur.id,'more','Действия')}</div>${visual}<div><div class="spread">${info(cur)}${heart(cur)}</div>${transportState()}<div class="mixLine">${button('vibe:'+(vibe?.id||cur.id),icon('vibe')+(vibe?'Вайб пойман':'Поймать вайб'),vibe?'selected':'')}<button id="mixBtn" data-a="mixNow">${icon('mix')}<span id="mixText">Свести сейчас</span></button></div></div><div><canvas class="wave" width="720" height="100" tabindex="0" role="slider" aria-label="Позиция" aria-valuemin="0" aria-valuemax="${Math.round(cur.duration)}"></canvas><div class="spread times"><span id="time"></span><span>${cur.duration?fmt(cur.duration):"—:—"}</span></div></div><div class="controls">${btn('prev','prev','Назад')}${playBtn('go')}${btn('next','next','Далее')}<button class="volumeMute" data-a="mute" aria-label="Включить или выключить звук">${icon(muted||S.level<.01?'muted':'speaker')}</button>${iosAudioDevice()&&stream?'<small class="deviceVolume">Громкость кнопками iPhone</small>':`<input id="playerSoundLevel" aria-label="Громкость плеера" type="range" min="0" max="100" value="${muted?0:Math.round(S.level*100)}">`}</div><div class="spread">${btn('dj','dj','Auto DJ','tool')}${btn('mixer','mixer','Вокал','tool')}${btn('eq','eq','Эквалайзер','tool')}${btn('queue','queue','Очередь','tool')}</div></div>`
+ if(youtubeEmbeddedTrack?.id===cur.id){const frame=$('#youtubeInlineFrame');frame?.addEventListener('load',()=>{if(youtubeEmbeddedTrack?.id===cur.id)youtubeCommand(playing?'playVideo':'pauseVideo')},{once:true})}
  draw()
 }
 function draw(){
