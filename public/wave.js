@@ -66,6 +66,7 @@ window.waveUI = (() => {
  }
  function eligible(){return songs.filter(t=>autoDJEligible(t)&&!hidden(t))}
  function cleanChartTrack(t){
+  if(t.origin==='Apple Music')return !!t.previewOnly&&t.duration===30
   if(t.origin!=='Audius'||!t.id||t.duration<100||t.duration>720)return false
   const plays=Number(t.playCount)||0,likes=Number(t.favoriteCount)||0,reposts=Number(t.repostCount)||0
   const listenerPicked=(typeof artistFit==='function'&&artistFit(t)>0)||(typeof backedByUser==='function'&&backedByUser(t))||S.history.includes(t.id)
@@ -77,6 +78,12 @@ window.waveUI = (() => {
   return true
  }
  function catalogChart(list){
+  if(appleChart.length){
+   const chosen=appleChart.filter(t=>(typeof artistFit==='function'&&artistFit(t)>0)||(typeof backedByUser==='function'&&backedByUser(t))||S.history.includes(t.id))
+   const preferred=new Set(chosen.map(t=>t.id))
+   personalChart=chosen.length>0
+   return [...chosen,...appleChart.filter(t=>!preferred.has(t.id))]
+  }
   const pool=list.filter(cleanChartTrack)
   const trendOrder=new Map(audiusTrending.map((t,i)=>[t.id,i]))
   const ranked=pool.map((t,index)=>{
@@ -102,6 +109,7 @@ window.waveUI = (() => {
   return chosen.map(x=>x.t)
  }
  function chartSource(fallback){
+  if(appleChart.length)return appleChart
   const base=audiusTrending.length?audiusTrending:fallback
   const personal=fallback.filter(t=>t.origin==='Audius'&&((typeof artistFit==='function'&&artistFit(t)>0)||(typeof backedByUser==='function'&&backedByUser(t))||S.history.includes(t.id))&&cleanChartTrack(t))
   personalChart=personal.length>0
@@ -109,7 +117,7 @@ window.waveUI = (() => {
   for(const t of [...personal,...base])if(t?.id&&!ids.has(t.id)){ids.add(t.id);merged.push(t)}
   return merged
  }
- function chartTitle(){return personalChart?'Твой чарт':audiusTrending.length?'Популярное в Audius':'Каталог Audius'}
+ function chartTitle(){return personalChart?'Твой чарт':appleChart.length?'Топ России':'Популярное в Audius'}
  function chartPage(){
   const all=catalogChart(chartSource(eligible()))
   chartGenres=['',...new Set(all.map(t=>t.genre).filter(Boolean))]
@@ -118,7 +126,7 @@ window.waveUI = (() => {
   const filters=chartGenres.map((g,i)=>button('chartGenre:'+i,esc(g||'Все'),g===chartGenre?'chosen':'')).join('')
   replace($('main'),'<header><h1>'+chartTitle()+'</h1>'+(list.length?btn('listenSet:ranking','play','Слушать подборку','playRound'):'')+'</header>'+
    (list.length?'<div class="genreFilter">'+filters+'</div>'+trackRows('ranking',list,{ranked:true})+
-   '<p class="sub">'+(personalChart?'Сначала выбранные артисты, избранное и дослушанные треки; затем тренд Audius.':audiusTrending.length?'Недельный тренд независимого каталога Audius.':'Подборка отсортирована по откликам в открытом каталоге Audius.')+'</p>':empty()))
+   '<p class="sub">'+(appleChart.length?(personalChart?'Сначала артисты из твоего выбора, затем актуальный топ песен России. В Guapo доступны 30-секундные фрагменты Apple Music.':'Актуальный топ песен России · фрагменты до 30 секунд играют прямо в Guapo.'):(audiusTrending.length?'Недельный тренд независимого каталога Audius.':'Подборка отсортирована по откликам в открытом каталоге Audius.'))+'</p>':appleChartBusy||audiusTrendingBusy?'<div class="skeleton"><i></i><i></i><i></i></div>':empty()))
   markPlaying()
  }
  function filterChart(i){chartGenre=chartGenres[i]||'';chartPage()}
@@ -183,7 +191,8 @@ window.waveUI = (() => {
   featured=mix[0]
   syncHero()
   const releaseCutoff=Date.now()-45*86400000,releaseSeen=new Set()
-  const releasePool=(S.artists||[]).length?list.filter(t=>typeof artistFit==='function'&&artistFit(t)>0):list
+  const releaseMatches=t=>!(S.artists||[]).length||typeof artistFit==='function'&&artistFit(t)>0
+  const releasePool=[...list.filter(releaseMatches),...appleChart.filter(releaseMatches)]
   const fresh=releasePool.filter(t=>{
    const released=Date.parse(t.releaseAt||'')
    if(!Number.isFinite(released)||released>Date.now()||released<releaseCutoff)return false

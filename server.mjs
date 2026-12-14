@@ -9,6 +9,7 @@ const env=process.env, port=Number(env.PORT)||4173
 const tracks=['Cold Funk','Chill Wave','Funkorama','Cut and Run','Killing Time','Hustle','Club Diver','Local Forecast','Wallpaper','EDM Detection Mode','The Complex']
 const config={guapo:4,archive:true,openverse:false,ccmixter:false,youtube:env.YTDLP_ENABLED==='1'||!!env.YOUTUBE_API_KEY,youtubeYtdlp:env.YTDLP_ENABLED==='1',soundcloud:!!(env.SOUNDCLOUD_CLIENT_ID&&env.SOUNDCLOUD_CLIENT_SECRET)}
 const analysisCache=new Map(),analysisPending=new Map()
+let appleChartCache={until:0,data:null,pending:null}
 const types={'index.html':'text/html','manifest.webmanifest':'application/manifest+json','icon.svg':'image/svg+xml','sw.js':'text/javascript','stems.js':'text/javascript','catalog.json':'application/json','vocals.onnx':'application/octet-stream'}
 const waveAssets={'pocherk.woff2':'font/woff2','playfair-OFL.txt':'text/plain','wave.css':'text/css','wave.js':'text/javascript','telegram.js':'text/javascript','ribbon.webp':'image/webp','manrope.woff2':'font/woff2','manrope-OFL.txt':'text/plain'}
 let credential,refresh
@@ -50,14 +51,26 @@ function decodeForAnalysis(bytes){
  })
 }
 async function analyzeAudius(id){
+ return analyzeStream('audius:'+id,()=>curl('https://api.audius.co/v1/tracks/'+encodeURIComponent(id)+'/stream?app_name=GuapoMusic',{timeout:25000,maxBytes:4_600_000,range:'bytes=0-4194303'}))
+}
+async function analyzeApple(id){
+ if(!/^\d{1,15}$/.test(id))throw Error('track id')
+ return analyzeStream('apple:'+id,async()=>{
+  const lookup=await curlJson('https://itunes.apple.com/lookup?country=ru&id='+encodeURIComponent(id),{timeout:12000})
+  const url=lookup.results?.find(x=>String(x.trackId)===id)?.previewUrl
+  if(!url||!/^https:\/\/audio-ssl\.itunes\.apple\.com\//i.test(url))throw Error('preview unavailable')
+  return curl(url,{timeout:15000,maxBytes:4_600_000,range:'bytes=0-4194303'})
+ })
+}
+async function analyzeStream(id,fetchAudio){
  const cached=analysisCache.get(id)
  if(cached&&cached.until>Date.now())return cached.result
  if(analysisPending.has(id))return analysisPending.get(id)
  if(analysisPending.size>=2)throw Error('analysis busy')
  const job=(async()=>{
   // Only fetch the first 4 MiB: enough for a useful analysis window on typical
-  // music bitrates, while avoiding a full multi-megabyte song download on Railway.
-  const response=await curl('https://api.audius.co/v1/tracks/'+encodeURIComponent(id)+'/stream?app_name=GuapoMusic',{timeout:25000,maxBytes:4_600_000,range:'bytes=0-4194303'})
+  // music bitrates, while avoiding a full song download on Railway.
+  const response=await fetchAudio()
   if(response.status<200||response.status>=300||!/^audio\/|^application\/octet-stream/i.test(response.type))throw Error('audio unavailable')
   const result=await decodeForAnalysis(response.body)
   analysisCache.set(id,{result,until:Date.now()+30*86400000})
@@ -66,6 +79,27 @@ async function analyzeAudius(id){
  })()
  analysisPending.set(id,job)
  try{return await job}finally{analysisPending.delete(id)}
+}
+async function appleChart(){
+ if(appleChartCache.data&&appleChartCache.until>Date.now())return appleChartCache.data
+ if(appleChartCache.pending)return appleChartCache.pending
+ appleChartCache.pending=(async()=>{
+  const feed=await curlJson('https://rss.applemarketingtools.com/api/v2/ru/music/most-played/100/songs.json',{timeout:12000})
+  const ranked=Array.isArray(feed?.feed?.results)?feed.feed.results:[]
+  const ids=ranked.map(x=>String(x.id||'')).filter(id=>/^\d{1,15}$/.test(id)).slice(0,100)
+  if(!ids.length)throw Error('chart unavailable')
+  const lookup=await curlJson('https://itunes.apple.com/lookup?country=ru&id='+ids.join(','),{timeout:15000})
+  const byId=new Map((lookup.results||[]).map(x=>[String(x.trackId),x]))
+  const result=ranked.flatMap((x,index)=>{
+   const track=byId.get(String(x.id)),preview=track?.previewUrl
+   if(!track||!/^https:\/\/audio-ssl\.itunes\.apple\.com\//i.test(preview||''))return []
+   return [{id:String(track.trackId),rank:index+1,title:String(track.trackName||x.name||'').slice(0,180),artist:String(track.artistName||x.artistName||'').slice(0,120),album:String(track.collectionName||'' ).slice(0,140),art:String(track.artworkUrl100||x.artworkUrl100||'').replace(/\/\d+x\d+bb\./,'/600x600bb.'),preview,source:String(track.trackViewUrl||x.url||''),releaseAt:String(track.releaseDate||x.releaseDate||''),duration:Number(track.trackTimeMillis)||0,genre:String(track.primaryGenreName||'')}]
+  })
+  if(!result.length)throw Error('chart previews unavailable')
+  appleChartCache={data:result,until:Date.now()+30*60*1000,pending:null}
+  return result
+ })().catch(error=>{appleChartCache.pending=null;throw error})
+ return appleChartCache.pending
 }
 function runYtDlp(args,{timeout=18000,maxBytes=2500000}={}){
  return new Promise((resolve,reject)=>{
@@ -286,9 +320,18 @@ export async function handle(req,res){
   if(req.method!=='GET'||(!localHost&&!railwayHost)||req.headers['sec-fetch-site']==='cross-site'&&req.headers['sec-fetch-dest']!=='document')return json(403,{})
   const u=new URL(req.url,'http://localhost'),path=u.pathname
   if(path==='/api/config')return json(200,config)
+  if(path==='/api/chart/ru'){
+   try{return json(200,{source:'Apple Music · Топ-песни России',updatedAt:new Date().toISOString(),items:await appleChart()})}
+   catch{return json(503,{error:'chart unavailable'})}
+  }
   const analysis=path.match(/^\/api\/analyze\/audius\/([a-z0-9_-]{1,80})$/i)
   if(analysis){
    try{return json(200,await analyzeAudius(analysis[1]))}
+   catch(error){if(error.message==='analysis busy')return json(429,{error:'analysis busy'});throw error}
+  }
+  const appleAnalysis=path.match(/^\/api\/analyze\/apple\/(\d{1,15})$/)
+  if(appleAnalysis){
+   try{return json(200,await analyzeApple(appleAnalysis[1]))}
    catch(error){if(error.message==='analysis busy')return json(429,{error:'analysis busy'});throw error}
   }
   if(path.startsWith('/api/recording/')){

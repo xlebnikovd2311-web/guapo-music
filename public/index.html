@@ -285,8 +285,8 @@ function mixerTrack(row,i){
 }
 async function independentCatalog(epoch){
  const now=Date.now()
- const trendingTask=loadAudiusTrending()
- if(now-audiusCatalogAt<20*60*1000){await trendingTask;return}
+ const trendingTask=loadAudiusTrending(),chartTask=loadAppleChart()
+ if(now-audiusCatalogAt<20*60*1000){await Promise.all([trendingTask,chartTask]);return}
  const topics=['hip hop vocals','russian hip hop','phonk','trap','r&b vocals','russian rock vocals']
  if(design&&!S.artists?.length)topics.unshift('Скриптонит','Miyagi & Andy Panda','Ноггано')
  const fetchAudius=async term=>{
@@ -322,10 +322,10 @@ async function independentCatalog(epoch){
   return tracks
  }))
  applyTracks(results.flatMap(r=>r.status==='fulfilled'?r.value:[]))
- await trendingTask
+ await Promise.all([trendingTask,chartTask])
  audiusCatalogBusy=false;refreshHome()
 }
-let musicMode='live',statusText='',online=[],audiusBusy=false,audiusError='',audioSearch='',requestNum=0,liveEpoch=0,catalogBusy=false,audiusCatalogBusy=false,audiusCatalogAt=0,audiusLibrary=[],audiusTrending=[],audiusTrendingAt=0,audiusTrendingBusy=false,audiusTrendingTask=null
+let musicMode='live',statusText='',online=[],audiusBusy=false,audiusError='',audioSearch='',requestNum=0,liveEpoch=0,catalogBusy=false,audiusCatalogBusy=false,audiusCatalogAt=0,audiusLibrary=[],audiusTrending=[],audiusTrendingAt=0,audiusTrendingBusy=false,audiusTrendingTask=null,appleChart=[],appleChartAt=0,appleChartBusy=false,appleChartTask=null
 const provider='https://api.audius.co/v1'
 const plain=(v,n=100)=>typeof v==='string'?v.replace(/[\x00-\x1f]/g,' ').slice(0,n).trim():''
 function https(v){
@@ -585,7 +585,7 @@ function insertSongs(items){
  const key=(t.artist+' '+t.title).toLowerCase()
  const known=find(t.id)
  if(known&&known!==cur&&known.origin==='Audius')Object.assign(known,t)
- else if(!keys.has(key)&&!known){keys.add(key);songs.push(t)}
+ else if(!known&&(t.previewOnly||!keys.has(key))){keys.add(key);songs.push(t)}
  }
 }
 function refreshHome(){
@@ -631,6 +631,25 @@ function audiusTrack(x){
  let duration=Number(x.duration)
  if(!/^[a-z0-9_-]+$/i.test(id)||!/^\/[^/]/.test(slug)||slug.includes('\\')||!artist||!title||!Number.isFinite(duration)||duration<50||duration>900||x.is_streamable===false||x.is_delete||x.is_stream_gated||x.stream_conditions?.purchase||x.is_unlisted)return
  return creditTrack({id:'au'+id,i:Number(x.track_id)||0,portrait:https(x.user?.profile_picture?.['480x480']||x.user?.profile_picture?.['150x150']),art:design?https(x.artwork?.['480x480']||x.artwork?.['150x150']):'',title,artist,album:plain(x.album?.title||x.album)||'Audius · '+artist,duration,releaseAt:plain(x.release_date,50),tags:plain(x.tags,1200),mood:plain(x.mood,120),playCount:Number(x.play_count)||0,favoriteCount:Number(x.favorite_count)||0,repostCount:Number(x.repost_count)||0,source:'https://audius.co'+slug,origin:'Audius',sourceId:'audius',audio:provider+'/tracks/'+id+'/stream?app_name=GuapoMusic',remote:true,energy:50,bpm:0,key:null,genre:genre4([x.genre,x.mood,x.tags,title].filter(Boolean).join(' '))})
+}
+function appleChartTrack(x,index){
+ const id=String(x?.id||''),audio=https(x.preview),source=https(x.source),title=plain(x.title,180),artist=plain(x.artist,120)
+ if(!/^\d{1,15}$/.test(id)||!audio.startsWith('https://audio-ssl.itunes.apple.com/')||!source.startsWith('https://music.apple.com/')||!title||!artist)return
+ return creditTrack({id:'ap'+id,i:index,art:https(x.art),title,artist,album:plain(x.album,140)||'Топ-песни России',duration:30,fullDuration:Number(x.duration)||0,releaseAt:plain(x.releaseAt,50),genre:plain(x.genre,50)||'Популярное',origin:'Apple Music',sourceId:'apple',source,audio,remote:true,previewOnly:true,energy:50,bpm:0,key:null})
+}
+async function loadAppleChart(force=false){
+ if(appleChartTask)return appleChartTask
+ if(!force&&appleChart.length&&Date.now()-appleChartAt<15*60*1000)return appleChart
+ appleChartBusy=true;refreshHome()
+ appleChartTask=(async()=>{
+  const result=await requestMedia('/api/chart/ru','json',20000)
+  const tracks=(Array.isArray(result?.items)?result.items:[]).map(appleChartTrack).filter(Boolean)
+  if(tracks.length){insertSongs(tracks);appleChart=tracks.map(t=>find(t.id)||t)}
+  appleChartAt=Date.now();return appleChart
+ })().catch(()=>{appleChartAt=0;return appleChart}).finally(()=>{
+  appleChartBusy=false;appleChartTask=null;refreshHome()
+ })
+ return appleChartTask
 }
 async function loadAudiusTrending(force=false){
  if(audiusTrendingTask)return audiusTrendingTask
@@ -1101,9 +1120,11 @@ function failedView(t){
 }
 const serverAnalysisRequests=new Map()
 function requestServerAnalysis(t){
- if(t?.origin!=='Audius'||!/^au[a-z0-9_-]{1,80}$/i.test(t.id)||t.bpm>0&&t.key)return
+ const isAudius=t?.origin==='Audius'&&/^au[a-z0-9_-]{1,80}$/i.test(t.id)
+ const isApple=t?.origin==='Apple Music'&&t.previewOnly&&/^ap\d{1,15}$/.test(t.id)
+ if(!isAudius&&!isApple||t.bpm>0&&t.key)return
  if(serverAnalysisRequests.has(t.id))return
- const request=fetch('/api/analyze/audius/'+encodeURIComponent(t.id.slice(2)),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'})
+ const request=fetch('/api/analyze/'+(isApple?'apple':'audius')+'/'+encodeURIComponent(t.id.slice(2)),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'})
   .then(response=>response.ok?response.json():null)
   .then(meta=>{
    if(!meta||!Number.isFinite(Number(meta.bpm)))return
@@ -1372,7 +1393,7 @@ const icons={globe:'M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M3 12H21M12 3Q4 12 12 2
 icons.thumbUp='M7 10V21H3V10ZM7 10L12 3Q15 3 14 7L13 10H19Q21 10 20 13L18 19Q18 21 16 21H7';icons.thumbDown='M7 14V3H3V14ZM7 14L12 21Q15 21 14 17L13 14H19Q21 14 20 11L18 5Q18 3 16 3H7'
 const icon=(n,fill=false)=>`<svg viewBox="0 0 24 24" fill="${fill||['play','pause','next','prev'].includes(n)?'currentColor':'none'}" stroke="currentColor" stroke-width="${n==='more'?3.5:1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[n]}"/></svg>`
 const btn=(a,n,l,c='icon',fill=false)=>`<button data-a="${a}" class="${c}" aria-label="${l}">${icon(n,fill)}${c==='tool'?l:''}</button>`,button=(a,l,c='chip')=>`<button class="${c}" data-a="${a}">${l}</button>`,fav=t=>S.fav.includes(t.id),heart=t=>btn('fav:'+t.id,'heart','Избранное',fav(t)?'icon on':'icon muted',fav(t))
-const art=t=>photos[[1,2,4,3,5,6,8,7][(t.i||0)%8]],pic=t=>design?design.picture(t):t.art?`<img alt="" src="${esc(t.art)}" loading="lazy" referrerpolicy="no-referrer">`:`<img alt="" src="${art(t)}">`,info=t=>`<span class="copy"><strong>${esc(design?design.displayTitle(t):t.title)}</strong><small>${esc(t.demo?(musicMode==='live'?'Демо · ':'')+t.genre+" · "+t.bpm+" BPM":t.artist)}</small></span>`,row=t=>`<div class="row ${t===cur?'active':''}"><button class="line" data-a="track:${t.id}">${pic(t)}${info(t)}</button><span class="duration">${t.duration?fmt(t.duration):""}</span>${heart(t)}${btn('more:'+t.id,'more','Действия')}</div>`,rows=a=>a.map(row).join('')||'<p class="sub">Здесь пока нет треков</p>',shelf=(a,album=false)=>`<div class="shelf">${a.map(t=>`<button class="cover" data-a="${album?'album':'track'}:${t.id}">${pic(t)}<strong>${esc(album?t.album:t.title)}</strong><small>${esc(t.genre)}${album||!t.bpm?'':' · '+t.bpm+' BPM'}</small></button>`).join('')}</div>`
+const art=t=>photos[[1,2,4,3,5,6,8,7][(t.i||0)%8]],pic=t=>design?design.picture(t):t.art?`<img alt="" src="${esc(t.art)}" loading="lazy" referrerpolicy="no-referrer">`:`<img alt="" src="${art(t)}">`,info=t=>`<span class="copy"><strong>${esc(design?design.displayTitle(t):t.title)}</strong><small>${esc(t.demo?(musicMode==='live'?'Демо · ':'')+t.genre+" · "+t.bpm+" BPM":t.previewOnly?t.artist+' · 30 с · Apple Music':t.artist)}</small></span>`,row=t=>`<div class="row ${t===cur?'active':''}"><button class="line" data-a="track:${t.id}">${pic(t)}${info(t)}</button><span class="duration">${t.duration?fmt(t.duration):""}</span>${heart(t)}${btn('more:'+t.id,'more','Действия')}</div>`,rows=a=>a.map(row).join('')||'<p class="sub">Здесь пока нет треков</p>',shelf=(a,album=false)=>`<div class="shelf">${a.map(t=>`<button class="cover" data-a="${album?'album':'track'}:${t.id}">${pic(t)}<strong>${esc(album?t.album:t.title)}</strong><small>${esc(t.genre)}${album||!t.bpm?'':' · '+t.bpm+' BPM'}</small></button>`).join('')}</div>`
 const bars='<span class="bars"><i></i><i></i><i></i><i></i><i></i></span>'
 
 // Local, bounded listening log. An explicit skip and a seek are different events.
