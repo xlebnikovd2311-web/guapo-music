@@ -31,8 +31,8 @@ window.waveUI = (() => {
  }
  function home(){
   const m=$('main'),recent=valid(S.history)
-  if(window.guapoTelegram?.needsOnboarding()){
-   const first=window.guapoTelegram.profile?.firstName
+  if(window.guapoTelegram?.needsOnboarding()||window.guapoArtistSetupOpen){
+   const first=window.guapoTelegram?.profile?.firstName
    document.body.classList.add('artistWelcome')
    const selected=new Set(S.artists||[])
    m.innerHTML='<section class="artistIntro"><div class="eyebrow">НАСТРОИМ ПОЧЕРК</div><h1>'+(first?'Привет, '+esc(first):'Каких артистов ты слушаешь?')+'</h1><p>Выбери от трёх до восьми любимых артистов. Почерк учтёт их в первых рекомендациях.</p><div class="artistGrid">'+artistChoices.map(([id,name,genre])=>'<button class="artistChoice '+(selected.has(id)?'selected':'')+'" data-a="artistPick:'+id+'" aria-pressed="'+selected.has(id)+'"><span>'+esc(name)+'</span><small>'+esc(genre)+'</small></button>').join('')+'</div><div class="artistActions"><button class="primary" data-a="finishSetup" '+(selected.size<3?'disabled':'')+'>Начать слушать · '+selected.size+'/3</button><button class="skipSetup" data-a="skipSetup">Пока пропустить</button></div></section>'
@@ -44,10 +44,18 @@ window.waveUI = (() => {
   // Preserve the artwork animation and horizontal scroll on catalogue updates.
   if(!$('#waveHome')){
    const tiles=mixNames.map((name,i)=>'<button data-a="discover:'+i+'" class="genreTile"><img src="'+photos[coverIds[i]]+'" alt=""><b>'+name+'</b><span>'+icon('arrow')+'</span></button>').join('')
-   m.innerHTML='<div id="waveHome"><section class="waveHero"><img class="ribbon" src="/ribbon.webp" alt="" fetchpriority="high"><div class="heroContent"><div class="eyebrow">'+bars+'Персональный микс</div><h1>Почерк<svg class="stroke" viewBox="0 0 170 28" aria-hidden="true"><path pathLength="1" d="M3 19 Q69 5 140 5 C159 5 78 19 96 20 Q116 18 167 15"/></svg></h1><div class="heroActions"><button class="listen" data-a="waveStart"></button>'+btn('wave','tune','Настроить «Почерк»','round')+'</div></div></section><div id="recent"></div><div class="sectionHead"><h2>По жанрам</h2></div><div class="genreTiles">'+tiles+'</div><div id="picked"></div></div>'
+   m.innerHTML='<div id="waveHome"><section class="waveHero"><img class="ribbon" src="/ribbon.webp" alt="" fetchpriority="high"><div class="heroContent"><div class="eyebrow">'+bars+'Персональный микс</div><h1>Почерк<svg class="stroke" viewBox="0 0 170 28" aria-hidden="true"><path pathLength="1" d="M3 19 Q69 5 140 5 C159 5 78 19 96 20 Q116 18 167 15"/></svg></h1><div class="heroActions"><button class="listen" data-a="waveStart"></button>'+btn('wave','tune','Настроить «Почерк»','round')+'</div></div></section><div id="recent"></div><div id="artistShelf"></div><div class="sectionHead"><h2>По жанрам</h2></div><div class="genreTiles">'+tiles+'</div><div id="picked"></div></div>'
    observer?.observe($('.waveHero'))
   }
   $('.listen').innerHTML=icon(active&&playing?'sound':'play')+caption
+  const artistShelf=$('#artistShelf'),picked=(S.artists||[]).map(id=>artistChoices.find(a=>a[0]===id)).filter(Boolean)
+  if(artistShelf){
+   const matches=songs.filter(t=>artistFit(t)>=10),key=picked.map(a=>a[0]).join(',')+'|'+matches.slice(0,8).map(t=>t.id).join(',')
+   if(artistShelf.dataset.key!==key){
+    artistShelf.dataset.key=key
+    artistShelf.innerHTML=picked.length?'<div class="sectionHead"><h2>Твои артисты</h2><button class="artistEdit" data-a="artistSetup">Изменить</button></div><div class="artistChips">'+picked.map(([id,name])=>'<button class="artistChip" data-a="artistSearch:'+id+'">'+esc(name)+'<span>↗</span></button>').join('')+'</div>'+(matches.length?section('Нашёл для тебя',matches,'all'):'<p class="artistEmpty">'+(window.guapoPreferredArtistsBusy?'Ищу доступные треки этих артистов в открытом каталоге.':'Пока нет доступных треков этих артистов в каталоге. Нажми на имя, чтобы открыть поиск.')+'</p>'):'<div class="artistEmpty artistEmptySetup"><span>Подбор пока без артистов</span><button data-a="artistSetup">Выбрать артистов</button></div>'
+   }
+  }
   for(const [id,title,list,all] of [['recent','Продолжить',recent,'history'],['picked','Для тебя',recommendations(),'all']]){
    const el=$('#'+id),key=list.slice(0,6).map(t=>t.id).join(',')
    if(el.dataset.key!==key){el.dataset.key=key;el.innerHTML=section(title,list,all)}

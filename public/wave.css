@@ -213,4 +213,13 @@ html.telegramApp footer{padding-bottom:calc(6px + max(var(--bottom),var(--tg-saf
 .artistActions .primary{min-height:48px;padding:0 22px;background:var(--signal);color:#10110a}
 .artistActions .primary:disabled{opacity:.42}
 .skipSetup{color:#aaa;font-size:13px}
+.artistChips{display:flex;gap:8px;overflow-x:auto;padding:1px 0 7px;scrollbar-width:none;overscroll-behavior-x:contain}
+.artistChips::-webkit-scrollbar{display:none}
+.artistChip{flex:none;display:inline-flex;align-items:center;gap:9px;min-height:37px;padding:0 12px;border:1px solid #ffffff16;border-radius:999px;background:#171719;color:#e8e8e9;font-size:12px;font-weight:650;transition:background .18s,border-color .18s,transform .18s}
+.artistChip span{color:var(--signal);font-size:14px}
+.artistChip:hover{background:#242529;border-color:#ddff6266;transform:translateY(-1px)}
+.artistEdit{color:#a7a7ad;font-size:12px}
+.artistEmpty{margin:0 0 12px;color:#97989d;font-size:13px;line-height:1.55}
+.artistEmptySetup{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;border:1px solid #ffffff12;border-radius:14px;background:#151517}
+.artistEmptySetup button{color:var(--signal);font-size:12px;font-weight:700}
 @media(max-width:390px){.artistGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.artistChoice{min-height:58px}.artistIntro{margin-top:0}}
