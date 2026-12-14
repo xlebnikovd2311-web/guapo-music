@@ -160,7 +160,7 @@ async function provider(id,q){
  if(id==='youtube'&&env.YTDLP_ENABLED==='1')return [200,{guapoTracks:await youtubeSearch(q)}]
  const term=encodeURIComponent(q),headers={}
  let url
- if(id==='audius')url='https://api.audius.co/v1/tracks/search?limit=16&app_name=GuapoMusic&query='+term
+ if(id==='audius')url='https://api.audius.co/v1/tracks/search?limit=48&app_name=GuapoMusic&query='+term
  if(id==='open')url='https://api.openverse.org/v1/audio/?license=by,cc0&category=music&page_size=20&q='+term
  if(id==='mix')url='https://ccmixter.org/api/query?f=json&lic=by&limit=15&search='+term
  if(id==='youtube'&&config.youtube)url='https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=10&q='+term+'&key='+encodeURIComponent(env.YOUTUBE_API_KEY)
@@ -172,19 +172,59 @@ async function provider(id,q){
  const result=await curlJson(url,{headers,timeout:9500,maxBytes:2500000})
  indexAudio(id,result);return [200,result]
 }
+// Coalesce identical public lookups (e.g. onboarding and home at startup).
+// Only public metadata, never media bytes, credentials or user profiles.
+const lookups=new Map()
+async function searchProvider(id,q){
+ if(!['audius','youtube'].includes(id))return provider(id,q)
+ const key=id+':'+q.normalize('NFKC').toLowerCase().replace(/\s+/g,' ')
+ const hit=lookups.get(key)
+ if(hit&&Date.now()<hit.until)return hit.result
+ if(lookups.size>=64)lookups.delete(lookups.keys().next().value)
+ const entry={until:Date.now()+30000,result:provider(id,q)}
+ lookups.set(key,entry)
+ try{
+  const result=await entry.result
+  if(result[0]!==200||JSON.stringify(result[1]).length>250000){
+   if(lookups.get(key)===entry)lookups.delete(key)
+  }
+  else entry.until=Date.now()+5*60000
+  return result
+ }catch(e){
+  if(lookups.get(key)===entry)lookups.delete(key)
+  throw e
+ }
+}
+// Safari probes the first two bytes and then requests a second range.
+// Some upstreams answer a single range with the entire recording.
+export function mediaResponse(response,range,contentType){
+ const headers={'Content-Type':contentType,'Cache-Control':'private, max-age=3600','Accept-Ranges':'bytes'}
+ let {body,status}=response
+ const parts=/^bytes=(\d*)-(\d*)$/.exec(range||'')
+ if(status===206){
+  if(!/^bytes \d+-\d+\/(?:\d+|\*)$/i.test(response.range||''))throw Error('missing content range')
+  headers['Content-Range']=response.range
+ }else if(parts&&(parts[1]||parts[2])){
+  const total=body.length,start=parts[1]?Number(parts[1]):Math.max(0,total-Number(parts[2]))
+  const end=parts[1]&&parts[2]?Math.min(total-1,Number(parts[2])):total-1
+  if(start>=total||start>end){
+   headers['Content-Range']='bytes */'+total
+   body=Buffer.alloc(0);status=416
+  }else{
+   headers['Content-Range']='bytes '+start+'-'+end+'/'+total
+   body=body.subarray(start,end+1);status=206
+  }
+ }
+ headers['Content-Length']=body.length
+ return {status,headers,body}
+}
 async function media(n,req,res,checked,allowVideo=false){
  const url=checked||'https://incompetech.com/music/royalty-free/mp3-royaltyfree/'+encodeURIComponent(tracks[n])+'.mp3'
- const headers={}
- if(/^bytes=\d+-\d*$/.test(req.headers.range||''))headers.Range=req.headers.range
- const ac=new AbortController()
- res.once('close',()=>ac.abort())
  const response=await curl(url,{timeout:30000,maxBytes:24000000,range:req.headers.range||''})
  if(![200,206].includes(response.status)||!/^audio\/|^application\/octet-stream/.test(response.type)&&!(allowVideo&&/^video\/mp4/i.test(response.type)))throw Error('media')
  const contentType=/^audio\/(?:mpeg|mp4|webm|ogg|aac|wav|flac)/i.test(response.type)?response.type.split(';')[0]:'audio/mp4'
- const out={'Content-Type':contentType,'Cache-Control':'private, max-age=3600'}
- if(response.range)out['content-range']=response.range
- if(response.acceptRanges)out['accept-ranges']=response.acceptRanges
- res.writeHead(response.status,out);res.end(response.body)
+ const out=mediaResponse(response,req.headers.range,contentType)
+ res.writeHead(out.status,out.headers);res.end(out.body)
 }
 export async function handle(req,res){
  function send(code,type,data){
@@ -216,7 +256,7 @@ export async function handle(req,res){
    if(!q||q.length>90)return json(400,{})
    const id=path.slice(12)
    if(!['archive','audius','open','mix','youtube','soundcloud'].includes(id))return json(404,{})
-   return json(...await provider(id,q))
+   return json(...await searchProvider(id,q))
   }
   // The opt-in interface uses the same player, storage and providers.
   if(path==='/wave.webmanifest'){
@@ -244,6 +284,10 @@ export async function handle(req,res){
   const type=Object.hasOwn(types,file)?types[file]:/^audio\/a[0-9a-f]{16}\.mp3$/.test(file)?'audio/mpeg':null
   if(!type)return json(404,{})
   const data=await readFile(new URL('public/'+file,import.meta.url))
+  if(type==='audio/mpeg'){
+   const out=mediaResponse({status:200,body:data},req.headers.range,type)
+   res.writeHead(out.status,out.headers);return res.end(out.body)
+  }
   send(200,type,data)
  }catch(e){console.error('request failed',e?.stack||e);json(e.code==='ENOENT'?404:502,{error:'unavailable'})}
 }

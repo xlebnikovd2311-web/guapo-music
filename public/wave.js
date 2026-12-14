@@ -111,7 +111,7 @@ window.waveUI = (() => {
   if(!hero)return
   const active=radio&&!!(loading||d||stream||youtubeEmbeddedTrack)
   const track=active?cur:featured
-  const key=[track?.id,track?.art,!!active,active&&playing,loading].join('|')
+  const key=[track?.id,track?.art,!!active,active&&playing,loading,window.guapoPreferredArtistsBusy].join('|')
   if(hero.dataset.key===key)return
   hero.dataset.key=key
   const cover=track?.art||(track?art(track):photos[0])
@@ -137,20 +137,20 @@ window.waveUI = (() => {
   const play=hero.querySelector('.heroPlay')
   play.innerHTML=icon(active&&loading?'close':active&&playing?'pause':'play')+label
   play.disabled=!track
-  hero.querySelector('.heroText').innerHTML=track?info(track):'<span class="sub">Персональный микс</span>'
+  hero.querySelector('.heroText').innerHTML=track?info(track):window.guapoPreferredArtistsBusy?'Подбираю треки…':'<span class="sub">Персональный микс</span>'
  }
  function pressHero(){
   if(radio&&loading)return cancelLoading()
   if(radio&&(d||stream||youtubeEmbeddedTrack))return toggle()
-  if(featured){leaveWave();radio=true;queue=[];pin=null;blocked.clear();why='Твой персональный микс';start(featured,0,false,'direct')}
+  if(featured){leaveWave();radio=true;queue=[];pin=null;blocked.clear();why='Твой персональный микс';start(featured,0,false,'station')}
  }
  function renderFeed(){
-  const list=eligible(),chart=catalogChart(list),mix=waveList(30,null,true).map(x=>x.t)
+  const list=eligible(),chart=catalogChart(list),mix=waveList(30,null,false).map(x=>x.t)
   featured=mix[0]
   syncHero()
   const fresh=list.filter(t=>t.releaseAt&&Date.parse(t.releaseAt)<=Date.now()).sort((a,b)=>Date.parse(b.releaseAt)-Date.parse(a.releaseAt))
   const recent=valid(S.history)
-  const picks=mix.filter(t=>t!==featured&&t!==cur)
+  const picks=mix.filter(t=>t!==(radio&&(d||stream||loading)?cur:featured))
   if(!picks.length)picks.push(...mix)
   const left=heading('В твоём вкусе',picks.length?'browse:taste':'')+(picks.length?trackRows('taste',picks,{limit:5}):empty())
   const right=chart.length?heading('Чарт','chart')+trackRows('top',chart.slice(0,50),{limit:5,ranked:true}):''
@@ -244,7 +244,7 @@ window.waveUI = (() => {
   const pending=q&&(submitted!==q||Object.values(states).includes('…'))
   const status=mode4==='all'?'':button('filter4:all',filters.find(([k])=>k===mode4)[1]+icon('close'),'chip')
   const recent=(S.queries||[]).map(name=>button('lookup:'+encodeURIComponent(name),esc(name),'artistChip')).join('')
-  const profiles=q?[...new Map([...songs,...remoteHits].filter(t=>t.artist&&cleanKey(t.artist).includes(cleanKey(q))&&find(t.id)).map(t=>[cleanKey(t.artist),t])).values()].slice(0,4):[]
+  const profiles=q?[...new Map([...songs,...remoteHits].filter(t=>t.artist&&cleanKey(t.artist).includes(cleanKey(artistQuery(q)))&&find(t.id)).map(t=>[cleanKey(t.artist),t])).values()].slice(0,4):[]
   const matches=profiles.map(t=>button('performer:'+t.id,pic(t)+'<span>'+esc(t.artist)+'</span>','')).join('')
   return status+(!q?'<div class="genres">'+mixNames.map((n,i)=>button('style4:'+i,'<img alt="" src="'+photos[coverIds[i]]+'">'+n,'')).join('')+'</div>'+(recent?heading('Недавно искали')+'<div class="artistChips">'+recent+'</div>':''):matches?heading('Артисты')+'<div class="people">'+matches+'</div>':'')+
    '<div class="sectionHead" role="status"><h2>'+(q?'Результаты':'В библиотеке')+'</h2>'+(pending?'<i class="spin" aria-label="Ищу"></i>':'<small>'+count+'</small>')+'</div>'

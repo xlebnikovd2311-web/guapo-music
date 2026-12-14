@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {archiveQuery,archiveFiles} from './server.mjs'
+import {archiveQuery,archiveFiles,mediaResponse} from './server.mjs'
 assert.match(archiveQuery('russian hip hop'),/advancedsearch\.php/)
 assert.equal(archiveQuery(''), '')
 const base={metadata:{identifier:'clean-item',mediatype:'audio',licenseurl:'https://creativecommons.org/licenses/by/4.0/',title:'Album',creator:'Artist'},files:[{name:'track.mp3',size:'3500000',length:'180',title:'Track',artist:'Artist'},{name:'private.mp3',size:'4000000',length:'180',private:true,title:'Leak',artist:'Artist'},{name:'violent.mp3',size:'3000000',length:'180',title:'Cartel executions',artist:'Artist'}]}
@@ -9,3 +9,21 @@ assert.equal(tracks[0].title,'Track')
 assert.deepEqual(archiveFiles('other-item',base),[])
 assert.deepEqual(archiveFiles('clean-item',{...base,metadata:{...base.metadata,licenseurl:'https://creativecommons.org/licenses/by-nc/4.0/'}}),[])
 console.log('Archive checks passed')
+
+const song=Buffer.from('0123456789')
+const responseFor=range=>mediaResponse({status:200,body:song},range,'audio/mpeg')
+const probe=responseFor('bytes=0-1')
+assert.equal(probe.status,206)
+assert.equal(probe.headers['Content-Range'],'bytes 0-1/10')
+assert.equal(probe.headers['Content-Length'],2)
+assert.equal(probe.body.toString(),'01')
+assert.equal(responseFor('bytes=5-').body.toString(),'56789')
+assert.equal(responseFor('bytes=-3').body.toString(),'789')
+assert.equal(responseFor('bytes=4-99').body.toString(),'456789')
+assert.equal(responseFor('bytes=10-').status,416)
+assert.equal(responseFor('bytes=7-5').status,416)
+assert.equal(responseFor().status,200)
+const partial=mediaResponse({status:206,body:song.subarray(5),range:'bytes 5-9/10'},'bytes=5-','audio/mpeg')
+assert.equal(partial.body.toString(),'56789')
+assert.equal(partial.headers['Content-Range'],'bytes 5-9/10')
+console.log('Audio range checks passed')

@@ -287,6 +287,7 @@ async function independentCatalog(epoch){
  const now=Date.now()
  if(now-audiusCatalogAt<20*60*1000)return
  const topics=['hip hop vocals','russian hip hop','phonk','trap','r&b vocals','russian rock vocals']
+ if(design&&!S.artists?.length)topics.unshift('Скриптонит','Miyagi & Andy Panda','Ноггано')
  const fetchAudius=async term=>{
   const url=hub.guapo?searchUrl('audius',term):provider+'/tracks/search?query='+encodeURIComponent(term)+'&limit=20&app_name=GuapoMusic'
   const data=await requestMedia(url,'json',11000)
@@ -315,7 +316,7 @@ async function independentCatalog(epoch){
  let painted=false
  audiusCatalogBusy=true
  const results=await Promise.allSettled(topics.map(async term=>{
-  const tracks=await fetchAudius(term)
+  const tracks=(await fetchAudius(term)).slice(0,20)
   if(design&&!painted&&tracks.length){painted=true;applyTracks(tracks);return []}
   return tracks
  }))
@@ -580,7 +581,9 @@ function insertSongs(items){
  const keys=new Set(songs.map(t=>(t.artist+' '+t.title).toLowerCase()))
  for(let t of items){
  const key=(t.artist+' '+t.title).toLowerCase()
- if(!keys.has(key)&&!find(t.id)){keys.add(key);songs.push(t)}
+ const known=find(t.id)
+ if(known&&known!==cur&&known.origin==='Audius')Object.assign(known,t)
+ else if(!keys.has(key)&&!known){keys.add(key);songs.push(t)}
  }
 }
 function refreshHome(){
@@ -625,7 +628,7 @@ function audiusTrack(x){
  let id=plain(x.id),slug=plain(x.permalink,260),title=plain(x.title),artist=plain(x.user?.name)
  let duration=Number(x.duration)
  if(!/^[a-z0-9_-]+$/i.test(id)||!/^\/[^/]/.test(slug)||slug.includes('\\')||!artist||!title||!Number.isFinite(duration)||duration<50||duration>900||x.is_streamable===false||x.is_delete||x.is_stream_gated||x.stream_conditions?.purchase||x.is_unlisted)return
- return {id:'au'+id,i:Number(x.track_id)||0,portrait:https(x.user?.profile_picture?.['480x480']||x.user?.profile_picture?.['150x150']),art:design?https(x.artwork?.['480x480']||x.artwork?.['150x150']):'',title,artist,album:plain(x.album?.title||x.album)||'Audius · '+artist,duration,releaseAt:plain(x.release_date,50),tags:plain(x.tags,1200),mood:plain(x.mood,120),playCount:Number(x.play_count)||0,favoriteCount:Number(x.favorite_count)||0,repostCount:Number(x.repost_count)||0,source:'https://audius.co'+slug,origin:'Audius',sourceId:'audius',audio:provider+'/tracks/'+id+'/stream?app_name=GuapoMusic',remote:true,energy:50,bpm:0,key:null,genre:genre4([x.genre,x.mood,x.tags,title].filter(Boolean).join(' '))}
+ return creditTrack({id:'au'+id,i:Number(x.track_id)||0,portrait:https(x.user?.profile_picture?.['480x480']||x.user?.profile_picture?.['150x150']),art:design?https(x.artwork?.['480x480']||x.artwork?.['150x150']):'',title,artist,album:plain(x.album?.title||x.album)||'Audius · '+artist,duration,releaseAt:plain(x.release_date,50),tags:plain(x.tags,1200),mood:plain(x.mood,120),playCount:Number(x.play_count)||0,favoriteCount:Number(x.favorite_count)||0,repostCount:Number(x.repost_count)||0,source:'https://audius.co'+slug,origin:'Audius',sourceId:'audius',audio:provider+'/tracks/'+id+'/stream?app_name=GuapoMusic',remote:true,energy:50,bpm:0,key:null,genre:genre4([x.genre,x.mood,x.tags,title].filter(Boolean).join(' '))})
 }
 async function getAudius(q=''){
  const epoch=++requestNum
@@ -679,7 +682,7 @@ function changeSource(nextMode){
  if(nextMode===musicMode){nav('home');return}
  if(youtubeEmbeddedTrack){youtubeEmbeddedTrack=null;$('#full').innerHTML=''}
  disposeStream();loadError='';raceController?.abort();requestAbort?.abort();statusText='';streamOnly.clear()
- liveEpoch++;catalogBusy=false;generation++;stop(d);stop(other);d=other=null;resetPlan();leaveWave();queue=[];trail=[];blocked.clear();playing=loading=false;pin=null;genre=query='';cache.clear()
+ liveEpoch++;preferredArtistEpoch++;window.guapoPreferredArtistsBusy=false;catalogBusy=false;generation++;stop(d);stop(other);d=other=null;resetPlan();leaveWave();queue=[];trail=[];blocked.clear();playing=loading=false;pin=null;genre=query='';cache.clear()
  musicMode=nextMode;songs=nextMode==='local'?localSet.slice():nextMode==='demo'?demos:[...(audiusLibrary.length?audiusLibrary:initialTracks),...collectionSongs]
  cur=songs[0];S.last=cur.id;S.position=0;if(nextMode!=='local')S.musicMode=nextMode;save();nav('home')
  if(nextMode==='live'){includeBank();expandMusic();loadPreferredArtists(S.artists)}
@@ -851,13 +854,22 @@ function updateIOSAudioDock(){
  document.body.classList.toggle('iosAudioDockFull',active&&open)
  if(active&&stream.parentNode!==dock)dock.appendChild(stream)
 }
+// Keep the same media element across iOS track changes so Safari can retain
+// playback activation. Each source gets its own generation and event handlers.
+let iosPlayer=null,streamListen=null
+function logShortStream(){
+ if(streamListen&&streamListen.id===cur.id&&!streamListen.done&&streamListen.seconds>=2&&streamListen.seconds<Math.min(18,cur.duration*.25)){
+  logTaste(cur.id,'skip');streamListen.done=true
+ }
+}
 function disposeStream(){
+ streamListen=null
  clearTimeout(slowTimer)
  const a=stream;stream=null;stalled=false;updateIOSAudioDock()
  if(!a)return
  a.onplaying=a.onwaiting=a.ontimeupdate=a.onerror=a.onended=a.onpause=a.onloadedmetadata=a.onstalled=a.oncanplay=null
  a.pause();a.removeAttribute?.('src');a.load?.()
- if(a.parentNode===$('#iosAudioDock'))a.remove()
+ if(a!==iosPlayer&&a.parentNode===$('#iosAudioDock'))a.remove()
 }
 function disconnected(t){
  try{return new URL(t.audio).hostname}catch{return ''}
@@ -899,8 +911,8 @@ function showYoutubeEmbed(t){
 }
 let raceController
 async function waveAudio(t,deadline){
- // Two independent origins. Never start the loser.
- const candidates=waveList(songs.length,t).map(e=>e.t).filter(v=>v.remote&&v!==d?.t&&!streamOnly.has(v.id)&&disconnected(v)!==disconnected(t))
+ // In the app keep the ranked track. A faster response must not change the selection.
+ const candidates=design?[]:waveList(12,t).map(e=>e.t).filter(v=>v.remote&&v!==d?.t&&!streamOnly.has(v.id)&&disconnected(v)!==disconnected(t))
  if(downloads.has(t.id))return loadTrack(t)
  if(cache.has(t.id+'@1'))return cache.get(t.id+'@1')
  const alternative=candidates.find(v=>cache.has(v.id+'@1'))||candidates[0]
@@ -917,14 +929,15 @@ async function waveAudio(t,deadline){
 }
 function recoverTrack(t,k,kind,reason){
  if(k!==generation)return
- disposeStream();playing=loading=false;S.position=0;listen=null
+ const resumeAt=stream?.currentTime||S.position||0
+ disposeStream();playing=loading=false;S.position=resumeAt;listen=null
  playDenied=reason==='permission'
  if(!playDenied)blocked.add(t.id)
- if(t.origin==='YouTube'&&t.videoId){
+ if(t.origin==='YouTube'&&t.videoId&&!playDenied){
   showYoutubeEmbed(t);return
  }
  if(!playDenied&&automatic(t,kind)&&ctx?.state==='running'&&playReserve(t,k))return
- const chain=kind==='auto'&&radio&&!playDenied
+ const chain=(kind==='auto'||kind==='station')&&radio&&!playDenied
  const candidate=chain&&skips<2&&Date.now()<sessionCutoff&&nextAvailable(t,true)
  if(candidate){
   skips++;why='Другой трек из микса'
@@ -942,10 +955,11 @@ function startStream(t,k,kind,offset){
  if(iosAudioDevice())try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
  disposeStream()
  sourceStage='Проверяю прямой поток';loading=true;playing=false;renderPlayer()
- const a=stream=new Audio()
+ const a=stream=iosAudioDevice()?(iosPlayer??=new Audio()):new Audio()
  a.playsInline=true
  if(iosAudioDevice()){a.controls=true;a.setAttribute('aria-label','Системный аудиоплеер iPhone');a.style.width='1px';a.style.height='1px';updateIOSAudioDock()}
- let committed=false,heard=0,previous=0,progress=0,done=false
+ const stats=streamListen={id:t.id,seconds:0,done:false}
+ let committed=false,previous=0,progress=0,done=false
  const valid=()=>k===generation&&stream===a&&!done
  function fail(err){
   if(!valid())return
@@ -985,28 +999,32 @@ function startStream(t,k,kind,offset){
   if(!valid()||a.paused||a.currentTime<=0)return
   if(!committed||stalled)started()
   if(!committed||a.currentTime===progress)return
-  progress=a.currentTime;heard+=clamp(progress-previous,0,1.5);previous=progress
+  progress=a.currentTime
+  if(!a.seeking&&progress-previous<=1.5)stats.seconds+=Math.max(0,progress-previous)
+  previous=progress
   S.position=progress
-  if(t.duration>0&&heard>=t.duration*.8&&heard!==Infinity){logTaste(t.id,'full');heard=Infinity}
+  if(t.duration>0&&stats.seconds>=t.duration*.8&&!stats.done){
+   stats.done=true
+   logTaste(t.id,kind==='direct'&&S.events.some(e=>e.id===t.id&&['full','return'].includes(e.kind))?'return':'full')
+  }
   guard(10000)
  }
  a.onwaiting=()=>{if(valid()&&committed&&!a.paused){stalled=true;renderPlayer()}}
- a.onpause=()=>{if(valid()&&committed&&!a.ended){clearTimeout(slowTimer);playing=false;stalled=false;save();renderPlayer()}}
- a.onerror=fail
+ a.onpause=()=>{if(valid()&&committed&&a.paused&&!a.ended){clearTimeout(slowTimer);playing=false;stalled=false;save();renderPlayer()}}
+ a.onerror=e=>{if(a.error||!e||e.name)fail(e)}
  a.onended=()=>{
-  if(!valid())return
+  if(!valid()||!a.ended)return
   done=true;disposeStream();playing=loading=false;S.position=0
   let choice=choose()
   if(choice){trail.push(t.id);why=choice.reason||'';start(choice.t)}
   else{renderPlayer();notify('Нет следующего доступного трека')}
  }
- if(iosAudioDevice()){a.controls=true;a.setAttribute('aria-label','Системный аудиоплеер iPhone')}
  // iOS controls media volume at the device level; setting HTMLMediaElement.volume
  // is unsupported there and can leave an apparently playing stream silent.
  if(iosAudioDevice())a.muted=muted
  else a.volume=muted?0:S.level
  a.preload='auto'
- guard(automatic(t,kind)?2800:kind==='auto'?4500:7500)
+ guard(automatic(t,kind)?8500:12000)
  try{a.src=mediaUrl(t);a.play().catch(fail)}catch(e){fail(e)}
 }
 function failedView(t){
@@ -1138,7 +1156,35 @@ async function prepare(){
  catch{if(token===serial){if(plan.t.remote){streamOnly.add(plan.t.id);quick=false}else{blocked.add(plan.t.id);pin=null;plan=null}}}
  finally{if(token===serial)preparing=false}
 }
+// Library entries are IDs. Persist only the metadata needed to reconstruct a
+// provider record for saved songs, including ones from a previous search.
+function rememberTrack(t){
+ if(!design||!t||!['Audius','YouTube'].includes(t.origin))return
+ const item={id:t.id,title:t.title,artist:t.artist,genre:t.genre,art:t.art,duration:t.duration}
+ if(t.origin==='Audius'){
+  item.permalink=t.source?.slice('https://audius.co'.length)
+  item.uploader=t.uploader
+  item.tags=t.tags
+ }else item.videoId=t.videoId
+ const refs=Array.isArray(S.trackRefs)?S.trackRefs:[]
+ const retained=new Set([...S.fav,...S.lists.flatMap(list=>list.ids),...S.history,...S.signals.map(e=>e.id)])
+ S.trackRefs=[item,...refs.filter(x=>x&&x.id!==t.id&&retained.has(x.id))].slice(0,400)
+}
+function restoreTracks(){
+ if(!design||!Array.isArray(S.trackRefs))return
+ for(const x of S.trackRefs.slice(0,400)){
+  if(!x||typeof x.id!=='string'||find(x.id))continue
+  let t
+  if(x.id.startsWith('au')){
+   t=audiusTrack({id:x.id.slice(2),permalink:x.permalink,user:{name:x.artist},title:x.title,
+    duration:x.duration,genre:x.genre,tags:x.tags,artwork:{'480x480':x.art}})
+   if(t&&x.uploader)t.uploader=plain(x.uploader)
+  }else if(x.id.startsWith('yt'))t=youtubeTrack(x)
+  if(t?.id===x.id&&t.artist&&t.title)songs.push(t)
+ }
+}
 function record(){
+ rememberTrack(cur)
  S.lastHeard[cur.id]=Date.now()
  S.position=0;S.last=cur.id;S.history=[cur.id,...S.history.filter(id=>id!==cur.id)].slice(0,60);queue=queue.filter(id=>id!==cur.id);if(pin===cur.id)pin=null;save()
 }
@@ -1162,13 +1208,14 @@ async function start(t,offset=0,back=false,kind='auto',continuation=false){
  const wasVideo=!!youtubeEmbeddedTrack
  if(youtubeEmbeddedTrack){youtubeCommand('stopVideo');youtubeEmbeddedTrack=null;if(!open)$('#full').innerHTML=''}
  if(t.remote||t.local)blocked.delete(t.id)
+ if(kind==='direct'&&stream&&cur!==t)logShortStream()
  if(kind==='direct'&&d&&cur!==t&&listen&&listen.id===cur.id&&!listen.done){
  capture()
  if(!listen.done&&listen.seconds>=2&&listen.seconds<Math.min(18,d.t.duration*.25))logTaste(cur.id,'skip')
  }else capture()
  let resumeListen=kind==='seek'&&listen?.id===t.id?listen:null
  let k=++generation
- if(!continuation){skips=0;sessionCutoff=Date.now()+14000}
+ if(!continuation){skips=0;sessionCutoff=Date.now()+22000}
  let useDirect=streamOnly.has(t.id)||playDenied&&cur===t
  raceController?.abort();requestAbort?.abort();loadError='';playDenied=false
  if(['mixer','wave','native','sound','unavailable','soundTools'].includes(panel))close()
@@ -1205,9 +1252,9 @@ function toggle(){
  if(design&&youtubeEmbeddedTrack){youtubeCommand(playing?'pauseVideo':'playVideo');return}
  if(youtubeEmbeddedTrack?.id===cur.id){playing=!playing;youtubeCommand(playing?'playVideo':'pauseVideo');renderMini();document.querySelectorAll('button[data-a="toggle"]').forEach(b=>{b.innerHTML=icon(playing?'pause':'play');b.setAttribute('aria-label',playing?'Пауза':'Играть')});return}
  if(stream){
- const a=stream
+ const a=stream,k=generation
  if(!a.paused){a.pause();playing=false;renderPlayer()}
- else{clearTimeout(slowTimer);slowTimer=setTimeout(()=>{if(stream===a&&!playing)a.onerror?.()},7500);a.play().catch(err=>{if(stream===a)a.onerror?.(err)})}
+ else{clearTimeout(slowTimer);slowTimer=setTimeout(()=>{if(k===generation&&stream===a&&!playing)a.onerror?.()},7500);a.play().catch(err=>{if(k===generation&&stream===a)a.onerror?.(err)})}
  return
  }
  if(!d)return start(cur,S.position,false,'direct')
@@ -1299,25 +1346,83 @@ function tasteModel(){
  const fresh=session.filter(e=>now-e.ts<45*60000&&find(e.id)&&!hidden(find(e.id))).slice(0,6)
  return {seeds,fresh,seen}
 }
+const cleanKey=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 const artistChoices=[
  ['miyagi','Miyagi & Andy Panda','Хип-хоп'],['skriptonit','Скриптонит','Хип-хоп'],['basta','Баста','Хип-хоп'],['oxxxymiron','Oxxxymiron','Хип-хоп'],
  ['kizaru','Кизару','Трэп'],['pharaoh','PHARAOH','Хип-хоп'],['lsp','ЛСП','Хип-хоп'],['atl','ATL','Хип-хоп'],
  ['boulevard','Boulevard Depo','Хип-хоп'],['bigbaby','Big Baby Tape','Трэп'],['friendly','Friendly Thug 52 Ngg','Трэп'],['markul','Markul','Хип-хоп'],
  ['noizemc','Noize MC','Хип-хоп'],['husky','Хаски','Хип-хоп'],['maxkorzh','Макс Корж','Хип-хоп'],['face','FACE','Хип-хоп'],
  ['drake','Drake','R&B'],['weeknd','The Weeknd','R&B'],['kendrick','Kendrick Lamar','Хип-хоп'],['eminem','Eminem','Хип-хоп'],
- ['travis','Travis Scott','Трэп'],['playboi','Playboi Carti','Трэп'],['lilpeep','Lil Peep','Хип-хоп'],['nightlovell','Night Lovell','Фонк']
+ ['travis','Travis Scott','Трэп'],['playboi','Playboi Carti','Трэп'],['lilpeep','Lil Peep','Хип-хоп'],['nightlovell','Night Lovell','Фонк'],
+ ['noggano','Ноггано','Хип-хоп'],['guf','Guf','Хип-хоп'],['alblak','ALBLAK 52','Трэп'],['soda','SODA LUV','Трэп']
 ]
+// Artist credits can be in the title, while the account belongs to a label or uploader.
+const aliases={
+ miyagi:['MiyaGi','Мияги','Эндшпиль','Andy Panda','Мияги и Эндшпиль','Miyagi and Andy Panda'],
+ skriptonit:['Skryptonite','Scriptonite','Скрип'],basta:['Basta'],noggano:['Noggano','Ногано'],
+ oxxxymiron:['Оксимирон'],kizaru:['Kizaru'],pharaoh:['Фараон'],lsp:['LSP'],atl:['АТЛ'],
+ boulevard:['Бульвар Депо'],bigbaby:['Биг Бейби Тейп'],friendly:['Friendly Thug','Френдли Таг'],
+ markul:['Маркул'],noizemc:['Нойз МС'],husky:['Husky'],maxkorzh:['Max Korzh'],face:['Фейс'],
+ drake:['Дрейк'],weeknd:['Weeknd','Викенд'],kendrick:['Кендрик Ламар'],eminem:['Эминем'],
+ travis:['Трэвис Скотт','Тревис Скотт'],playboi:['Playboy Carti','Плейбой Карти','Плэйбой Карти'],
+ lilpeep:['Лил Пип'],nightlovell:['Найт Ловелл'],alblak:['Алблак 52'],guf:['Гуф'],soda:['Сода Лав']
+}
+const performerKey=v=>cleanKey(v).replace(/ё/g,'е')
+const artistIndex=new Map()
+for(const [id,name] of artistChoices){
+ for(const term of [name,...aliases[id]||[]])artistIndex.set(performerKey(term),{id,name,term})
+}
+function artistQuery(q){
+ const key=performerKey(q)
+ const match=artistIndex.get(key)
+ if(match)return match.name
+ // Keep track-specific terms intact, including punctuation.
+ return q.replace(/^(playboy carti|пл[еэ]йбой карти)(?=\s)/i,'Playboi Carti')
+}
+function artistCredit(text){
+ const raw=String(text||'').replace(/\s*[-–—]\s*Topic$/i,'').trim()
+ const first=raw.split(/\s*(?:,|&|\/|\bfeat\.?\b|\bft\.?\b|\bx\b|\+)\s*/i)[0]
+ return artistIndex.get(performerKey(raw))||artistIndex.get(performerKey(first))
+}
+function creditTrack(t){
+ if(!t||!t.title||instrumentalCandidate(t)||unsuitableMix(t))return t
+ const feature=t.title.match(/(?:\bfeat\b|\bft\b|при участии)\.?\s+([^()\[\]]+)/i)
+ if(feature)t.featuredArtists=feature[1].split(/[,/&+]/).map(name=>artistIndex.get(performerKey(name))?.id).filter(Boolean)
+ const split=t.title.match(/^(.{1,84}?)\s*[-–—:]\s+(.+)$/)
+ const lead=split&&artistCredit(split[1])
+ const artist=lead||artistCredit(t.artist)
+ if(!artist)return t
+ t.primaryArtist=artist.id
+ if(lead&&split[1].length<=60){
+  t.uploader=t.artist
+  t.artist=split[1].trim()
+  t.title=split[2].trim()
+ }
+ return t
+}
+function songKey(t){
+ const title=performerKey(t.title).replace(/\s+(?:official )?(?:music video|video|audio|visualizer|lyrics|клип|аудио|официальный клип)$/,'')
+ return (t.primaryArtist||performerKey(t.artist))+'|'+title
+}
 function artistFit(t){
- const picks=(S.artists||[]).map(id=>artistChoices.find(a=>a[0]===id)).filter(Boolean)
- if(!picks.length)return 0
- const artists=String(t.artist||'').split(/\s*(?:,|&|\bfeat\.?\b|\bft\.?\b)\s*/i).map(cleanKey).filter(Boolean)
- for(const [,name] of picks)if(artists.includes(cleanKey(name)))return 6.5
+ if(t.primaryArtist&&S.artists?.includes(t.primaryArtist))return 8
+ if(t.featuredArtists?.some(id=>S.artists?.includes(id)))return 4
  return 0
+}
+function unsuitableMix(t){
+ return /(?:indirdur|mp3[._ ]?ru|\.mp3$|\.com\b)/i.test(t.title)||/\b(?:reaction|cover|tutorial|typebeat|podcast|interview|teaser|preview|snippet|karaoke|remake|speed up|sped up|slowed|nightcore|beat pack|mashup)\b|реакция на|интервью|кавер|сниппет|нарезка|ускоренная|замедленная|тип бит/.test(cleanKey(t.title))
+}
+function searchRank(t,q){
+ const key=performerKey(q),artist=performerKey(t.artist),title=performerKey(t.title)
+ const direct=artist===key||!!t.primaryArtist&&t.primaryArtist===artistIndex.get(key)?.id
+ const penalty=instrumentalCandidate(t)||unsuitableMix(t)?16:/\b(remix|edit|bootleg)\b/.test(title)?5:0
+ return (direct?12:title===key?10:artist.startsWith(key+' ')?8:title.includes(key)?5:0)
+  +(t.origin==='Audius'?2:0)+(verified.has(t.id)?3:0)-penalty
 }
 function instrumentalCandidate(t){
  const title=cleanKey(t.title),tags=cleanKey(t.tags),meta=title+' '+tags
  const vocal=/\b(vocal|vocals|lyrics|singer|rap|rapper|feat|ft|verse|voice)\b|вокал|текст|рэп/.test(meta)
- const sales=/\b(type beat|free beat|beat for sale|beat for lease|buy this beat|lease this beat|drum kit|loop pack|sample pack)\b|купить бит|бит на продажу/.test(meta)
+ const sales=/\b(type beat|free beat|beat for sale|beat for lease|buy this beat|lease this beat|drum kit|loop pack|sample pack|typebeat|prod beat)\b|купить бит|бит на продажу|тайп бит|бит в стиле/.test(meta)
  const instrumental=/\b(instrumental|instrumental version|beat only|karaoke|acapella)\b|инструментал|минус|караоке|без вокала/.test(meta)
  const beatTag=tags.split(' ').some(x=>['beat','beats','instrumental','instrumentalhiphop','trapbeat','typebeat'].includes(x))
  return sales||(!vocal&&(instrumental||beatTag))
@@ -1345,34 +1450,46 @@ function autoDJEligible(t){
  if(t.demo||['Incompetech','MDN'].includes(t.origin))return false
  if(['open','archive'].includes(t.sourceId)&&!backedByUser(t))return false
  if(t.duration&&t.duration<90)return false
- return !instrumentalCandidate(t)||backedByUser(t)
+ if(t.widget||t.origin==='YouTube'&&!verified.has(t.id)&&!streamOnly.has(t.id)&&!backedByUser(t))return false
+ return (!instrumentalCandidate(t)&&!unsuitableMix(t))||backedByUser(t)
 }
 let preferredArtistEpoch=0
 async function loadPreferredArtists(ids=S.artists){
- const picks=[...new Set((Array.isArray(ids)?ids:[]).filter(id=>artistChoices.some(a=>a[0]===id)))].map(id=>artistChoices.find(a=>a[0]===id))
- if(!hub.guapo&&/^https?:$/.test(location.protocol))await detectHub()
- if(!picks.length||musicMode!=='live')return
  const epoch=++preferredArtistEpoch
- window.guapoPreferredArtistsBusy=true
+ const picks=artistChoices.filter(([id])=>ids?.includes(id)).slice(0,8)
+ window.guapoPreferredArtistsBusy=!!picks.length&&musicMode==='live'
+ if(!window.guapoPreferredArtistsBusy)return refreshHome()
+ const current=()=>epoch===preferredArtistEpoch&&musicMode==='live'
  refreshHome()
- const loaded=await Promise.allSettled(picks.map(async ([,name])=>{
-  const url=hub.guapo?searchUrl('audius',name):provider+'/tracks/search?query='+encodeURIComponent(name)+'&limit=20&app_name=GuapoMusic'
-  const data=await requestMedia(url,'json',9000)
-  return (Array.isArray(data?.data)?data.data:[]).map(x=>{
-   const t=audiusTrack(x)
-   if(t)t.genre=genre4([name,x.genre,x.mood].filter(Boolean).join(' '))
-   return t
-  }).filter(Boolean)
- }))
- if(epoch!==preferredArtistEpoch)return
- window.guapoPreferredArtistsBusy=false
- if(musicMode!=='live'){refreshHome();return}
- const tracks=loaded.flatMap(result=>result.status==='fulfilled'?result.value:[])
- if(tracks.length){
-  insertSongs(tracks)
-  audiusLibrary=songs.filter(t=>t.origin==='Audius')
-  refreshHome()
- }else refreshHome()
+ try{
+  if(!hub.guapo&&/^https?:$/.test(location.protocol))await detectHub()
+  // Publish the first good match immediately. Bound simultaneous searches on mobile.
+  async function worker(){
+   while(picks.length&&current()){
+    const [id,name,genre]=picks.shift()
+    let count=0
+    for(const term of [name,aliases[id]?.[0]]){
+     if(!term||count>=5||!current())break
+     const tracks=await sourceProviders.audius.search(term).catch(()=>[])
+     if(!current())return
+     const matches=tracks.filter(t=>(t.primaryArtist===id||t.featuredArtists?.includes(id))&&autoDJEligible(t))
+     for(const t of matches)if(t.genre==='Музыка')t.genre=genre
+     if(!matches.length)continue
+     count+=matches.length
+     insertSongs(matches)
+     audiusLibrary=songs.filter(t=>t.origin==='Audius')
+     refreshHome()
+    }
+   }
+  }
+  await Promise.all([worker(),worker(),worker()])
+ }finally{
+  if(epoch===preferredArtistEpoch){
+   window.guapoPreferredArtistsBusy=false
+   refreshHome()
+   if(radio&&playing&&!other)replan()
+  }
+ }
 }
 const features=[[77,12,34,77,51,56,38],[87,17,14,19,20,44,14],[32,58,84,80,94,16,57],[55,49,51,54,18,68,15],[69,17,47,74,66,13,17],[96,3,7,9,25,12,28],[12,89,91,92,84,22,64],[75,29,31,25,12,77,18],[38,83,49,86,39,21,34],[100,0,0,2,15,29,16],[59,47,47,47,71,42,57],[52,63,45,42,5,42,10],[59,36,49,82,62,47,30],[93,5,12,20,30,49,40],[30,61,83,78,87,32,57],[63,46,38,38,9,100,8],[52,44,56,88,61,25,30],[86,9,24,22,44,53,7],[40,57,72,64,100,34,57],[76,24,32,26,12,48,9],[47,48,61,99,65,77,26],[51,71,41,44,30,62,28],[51,37,67,60,88,13,57],[91,0,23,5,11,29,0],[52,52,51,84,54,27,28],[60,59,33,38,30,79,5],[0,100,100,100,88,0,65],[93,4,14,0,0,39,7],[83,4,30,65,48,37,31],[59,62,33,37,28,61,26],[40,55,72,63,86,25,100],[87,13,19,8,8,48,16]]
 
@@ -1488,12 +1605,30 @@ function heroSection(mark){
  <div class="switches">${button('studio',icon('slope')+(S.flow?curves[S.flow]:'Эволюция'),'st '+(S.flow?'selected':''))}${button('period',icon('clock')+(filtered?periods[windows.indexOf(S.windowDays)]:'Без повторов'),'st '+(filtered?'selected':''))}${button('dj',icon('dj')+'Auto DJ','st')}</div>`
 }
 function waveList(count=9,from=null,ignoreBlocked=false){
+ const disliked=new Set(),seenKeys=new Set()
+ for(const e of S.signals||[])if(e.kind==='dislike'){
+  disliked.add(e.id)
+  if(e.key)disliked.add(e.key)
+ }
+ if(from)seenKeys.add(songKey(from))
  let bank=songs.filter(t=>(musicMode!=='live'||!t.demo)&&autoDJEligible(t)&&!hidden(t)&&!restricted(t)&&(!from||t.id!==from.id)&&(ignoreBlocked||!blocked.has(t.id)))
+ bank=bank.filter(t=>{
+  const key=songKey(t)
+  if(disliked.has(t.id)||disliked.has(key)||seenKeys.has(key)||t.widget)return false
+  seenKeys.add(key);return true
+ })
  if(!bank.length)return []
+ if(window.guapoPreferredArtistsBusy&&!from&&!bank.some(artistFit))return []
  const {seeds,fresh,seen}=tasteModel()
+ const artistCounts=new Map()
+ for(const id of recentWave.slice(0,5)){
+  const a=find(id)?.primaryArtist
+  if(a)artistCounts.set(a,(artistCounts.get(a)||0)+1)
+ }
  const discover=from&&radio&&waveTurn%[7,3,2][S.explore]===0
  const unplayed=bank.filter(t=>!waveCycle.has(t.id))
- const newOnly=discover&&unplayed.length>=3
+ if(radio&&from&&unplayed.length)bank=unplayed
+
  const hist=[...new Set([...recentWave,...S.history])].filter(id=>bank.some(t=>t.id===id))
  let hold=hist.slice(0,Math.min(10,Math.floor(bank.length*.55)))
  let graded=bank.map(t=>{
@@ -1511,14 +1646,20 @@ function waveList(count=9,from=null,ignoreBlocked=false){
   let mood=1-Math.abs(energy-target(radio?waveTurn:0))/100
   let hints=S.styles.includes(t.genre)?1:0
   let score=(downloads.has(t.id)?2.5:0)+signalScore(t)+artistFit(t)+recommendationQuality(t)+2.35*taste+.19*direct+.49*here+(S.flow?4.7:1.12)*mood+1.45*hints
+  if(t.primaryArtist){
+   score-=2.7*(artistCounts.get(t.primaryArtist)||0)
+   if(t.primaryArtist===from?.primaryArtist)score-=4
+  }
+  if((S.following||[]).includes(t.artist))score+=3
+  if(/\b(remix|bootleg|edit)\b|ремикс/.test(cleanKey(t.title)))score-=2
   if(vibe)score+=8*texture(t,vibe)
   if(S.explore===0)score+=familiar?1.7:0
   if(S.explore===2)score+=familiar?-1.5:1.55
   if(S.explore===1)score+=!familiar?.63:0
-  if(radio&&from&&waveCycle.has(t.id)&&unplayed.length)score-=newOnly?40:[.65,2.4,4.5][S.explore]
+  if(discover&&!familiar)score+=1.2
  if(hold.includes(t.id))score-=100+hold.length-hold.indexOf(t.id)
   if(hist.slice(0,2).some(id=>{let b=find(id);return b.album===t.album||(!t.demo&&t.artist===b.artist)}))score-=.82
-  const reason=downloads.has(t.id)?'Загружено · '+t.genre:vibe?'По звучанию «'+vibe.title+'»':fav(t)?'Из твоего избранного':S.lists.some(p=>p.ids.includes(t.id))?'Из твоих плейлистов':S.events.some(e=>e.id===t.id&&e.kind==='more')?'Ты попросил больше похожего':direct>=2?'Ты уже слушал этот трек':hints?'Выбран жанр «'+t.genre+'»':near&&closest>.35?'Похож на «'+near.title+'»':!familiar&&seeds.length?'Открытие из жанра «'+t.genre+'»':'Подходит по энергии · '+t.genre
+  const reason=artistFit(t)?'Из выбранных артистов · '+t.artist:downloads.has(t.id)?'Загружено · '+t.genre:vibe?'По звучанию «'+vibe.title+'»':fav(t)?'Из твоего избранного':S.lists.some(p=>p.ids.includes(t.id))?'Из твоих плейлистов':S.events.some(e=>e.id===t.id&&e.kind==='more')?'Ты попросил больше похожего':direct>=2?'Ты уже слушал этот трек':hints?'Выбран жанр «'+t.genre+'»':near&&closest>.35?'Похож на «'+near.title+'»':!familiar&&seeds.length?'Открытие из жанра «'+t.genre+'»':'Подходит по энергии · '+t.genre
   const jitter=rand(95271+t.i*712483+waveTurn*23671+Math.floor(Date.now()/86400000)*77)()
   return {t,score:score+jitter*.08,reason}
  })
@@ -1533,7 +1674,8 @@ function waveList(count=9,from=null,ignoreBlocked=false){
   prev=winner.t
   for(let a of graded){
    if(a.t.genre===prev.genre)a.score-=.52
-   if(a.t.album===prev.album||(!a.t.demo&&cleanKey(a.t.artist)===cleanKey(prev.artist)))a.score-=2.2
+   if(a.t.primaryArtist&&a.t.primaryArtist===prev.primaryArtist)a.score-=3.5
+   else if(a.t.album===prev.album||(!a.t.demo&&cleanKey(a.t.artist)===cleanKey(prev.artist)))a.score-=2.2
   }
  }
  return out
@@ -1564,7 +1706,12 @@ function skip(user=true){
   if(design&&!radio&&cur)queue=queue.filter(id=>id!==cur.id)
   cancelLoading();let t=choose()?.t;if(t)start(t);return
  }
- if(!d){const candidate=choose()?.t;if(candidate){start(candidate)}else notify('Нет доступных треков');return}
+ if(!d){
+  if(user&&stream)logShortStream()
+  const candidate=choose()
+  if(candidate){why=candidate.reason||'';start(candidate.t)}else notify('Нет доступных треков')
+  return
+ }
  capture()
  if(user&&listen&&!listen.done&&listen.seconds>=2&&listen.seconds<Math.min(18,d.t.duration*.25))logTaste(cur.id,'skip')
  if(radio&&!other&&!(cur.demo&&musicMode==='live'&&prepared))resetPlan()
@@ -1622,8 +1769,7 @@ const sourceProviders={
  youtube:{label:labels4.youtube,get capabilities(){return hub.youtubeYtdlp?['search','stream','device-dsp']:['search','official-embed']},enabled:()=>!!hub.youtube,search:async q=>{const data=await requestMedia(searchUrl('youtube',q),'json',26000);return Array.isArray(data?.guapoTracks)?data.guapoTracks.map(youtubeTrack).filter(Boolean):convert4('youtube',data,q)},streamUrl:t=>hub.youtubeYtdlp&&t.videoId?'/api/youtube/'+t.videoId:t.audio,canDownload:false}
 }
 const availableProviderIds=()=>Object.keys(sourceProviders).filter(id=>sourceProviders[id].enabled())
-const cleanKey=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
-const matchKey=t=>cleanKey(t.artist)+'|'+cleanKey(t.title)
+const matchKey=songKey
 const genre4=v=>/phonk|фонк/i.test(v)?'Фонк':/trap|трэп/i.test(v)?'Трэп':/r&b|rnb|soul/i.test(v)?'R&B':/hip.?hop|rap|рэп|хип/i.test(v)?'Хип-хоп':'Музыка'
 const mediaUrl=t=>hub.guapo===4&&/^km([0-9]|10)$/.test(t.id)?'/api/audio/'+t.id:sourceProviders[t.sourceId]?.streamUrl?.(t)||t.audio
 async function detectHub(){
@@ -1672,7 +1818,7 @@ function linkedTrack(v,id){
 function youtubeTrack(x){
  const id=String(x.videoId||'')
  if(!/^[A-Za-z0-9_-]{11}$/.test(id)||!x.title)return
- return {id:'yt'+id,videoId:id,title:plain(x.title,180),artist:plain(x.artist||'YouTube',100),duration:Number(x.duration)||0,art:https(x.art)?x.art:'',origin:'YouTube',sourceId:'youtube',audio:'/api/youtube/'+id,remote:true,energy:50,bpm:0,key:null,genre:genre4(x.title)}
+ return creditTrack({id:'yt'+id,videoId:id,title:plain(x.title,180),artist:plain(x.artist||'YouTube',100),duration:Number(x.duration)||0,art:https(x.art)?x.art:'',origin:'YouTube',sourceId:'youtube',audio:'/api/youtube/'+id,remote:true,energy:50,bpm:0,key:null,genre:genre4(x.title)})
 }
 function searchUrl(id,q){
  const e=encodeURIComponent(q)
@@ -1684,7 +1830,7 @@ function searchUrl(id,q){
 function convert4(id,data,q){
  const batch={audius:data?.data,open:data?.results,mix:data,soundcloud:data?.collection||data,youtube:data?.items}[id]
  if(!Array.isArray(batch))throw Error('format')
- return batch.slice(0,24).flatMap((x,i)=>{
+ return batch.slice(0,id==='audius'?48:24).flatMap((x,i)=>{
   try{
    if(id==='open')return openTrack(x,songs.length+i,genre4([q,x.title,...(x.tags||[]).map(t=>t.name)].join(' ')))||[]
    if(id==='mix'){const t=mixerTrack(x,songs.length+i);if(t)t.genre=genre4(q+' '+x.upload_tags);return t||[]}
@@ -1707,8 +1853,22 @@ async function globalLookup(){
  search()
  await Promise.all(ids.map(async id=>{
   try{
-   const items=await sourceProviders[id].search(value)
+   const normalized=artistQuery(value)
+   const items=await sourceProviders[id].search(normalized)
    if(requestId!==run)return
+   const target=artistIndex.get(performerKey(normalized))?.id
+   const alias=aliases[target]?.[0]
+   if(id==='audius'&&alias&&items.filter(t=>t.primaryArtist===target).length<5){
+    remoteHits.push(...items)
+    search()
+    const extra=await sourceProviders[id].search(alias).catch(()=>[])
+    if(requestId!==run)return
+    const known=new Set(items.map(t=>t.id))
+    const relevant=extra.filter(t=>!known.has(t.id)&&t.primaryArtist===target)
+    remoteHits.push(...relevant)
+    states[id]=String(items.length+relevant.length)
+    search();return
+   }
    remoteHits.push(...items)
    states[id]=String(items.length)
   }catch(e){if(run===requestId)states[id]=/^HTTP \d+$/.test(e.message)?e.message:'нет ответа'}
@@ -1720,7 +1880,7 @@ function searchPage(){
 }
 function isReady(t){return !t.demo&&!streamOnly.has(t.id)&&!badAudio.has(t.id)&&(verified.has(t.id)||(!t.remote&&!t.local&&!t.widget&&t.origin!=='Audius'))}
 function candidate4(t){return !t.widget}
-function rating4(t){return (S.signals||[]).filter(e=>e.id===t.id&&(e.kind==='like'||e.kind==='dislike')).sort((a,b)=>b.ts-a.ts)[0]?.kind||''}
+function rating4(t){const key=songKey(t);return (S.signals||[]).filter(e=>(e.id===t.id||e.key===key)&&(e.kind==='like'||e.kind==='dislike')).sort((a,b)=>b.ts-a.ts)[0]?.kind||''}
 function more4(t){return rating4(t)==='like'}
 function foundRow(t){
  if(design)return design.result(t,shown.push(t)-1)
@@ -1740,9 +1900,13 @@ function search(){
  if(/^https?:\/\//i.test(q)){
   el.innerHTML=linked?'<h2>По ссылке</h2>'+foundRow(linked)+'<p class="sub">Воспроизведение в официальном плеере. Если вставка запрещена, открой оригинал.</p>':'<p class="sub">Поддерживаются публичные ссылки на треки SoundCloud и видео YouTube.</p>';return
  }
- let tokens=cleanKey(q).split(' ').filter(Boolean)
- let local=songs.filter(t=>{let terms=cleanKey([t.artist,t.title,t.genre,t.album].join(' '));return tokens.every(x=>terms.includes(x))&&(!genre||genre===t.genre)})
+ let tokens=cleanKey(artistQuery(q)).split(' ').filter(Boolean)
+ let local=songs.filter(t=>{let terms=cleanKey([t.artist,t.title,t.genre,t.album,artistChoices.find(a=>a[0]===t.primaryArtist)?.[1]].join(' '));return tokens.every(x=>terms.includes(x))&&(!genre||genre===t.genre)})
  const hits=[...local,...(submitted===q?remoteHits:[])],keys=new Set(),groups=new Map()
+ if(design&&q){
+  const scores=new Map(hits.map(t=>[t,searchRank(t,artistQuery(q))]))
+  hits.sort((a,b)=>scores.get(b)-scores.get(a))
+ }
  for(const v of hits){
   let t=find(v.id)||v,can=candidate4(t)
   if(mode4==='ready'&&!isReady(t)||mode4==='play'&&can&&!streamOnly.has(t.id)||mode4==='dj'&&(!can||t.demo||streamOnly.has(t.id)))continue
@@ -1779,12 +1943,12 @@ function signal4(t,kind){
  if(!t)return
  let entries=Array.isArray(S.signals)?S.signals:[]
  let artist=cleanKey(t.artist),genre=t.genre||genre4(t.title)
- let row={id:t.id,artist,genre,kind,ts:Date.now()}
+ let row={id:t.id,key:songKey(t),artist,genre,kind,ts:Date.now()}
  const current=rating4(t)
- entries=entries.filter(e=>e.id!==t.id||(e.kind!=='like'&&e.kind!=='dislike'))
+ entries=entries.filter(e=>(e.id!==t.id&&e.key!==row.key)||(e.kind!=='like'&&e.kind!=='dislike'))
  if(current!==kind)entries.unshift(row)
  notify(current===kind?'Оценка убрана':kind==='like'?'Буду чаще включать похожее':'Буду реже включать похожее')
- S.signals=entries.slice(0,120);save();search()
+ S.signals=entries.slice(0,120);rememberTrack(t);save();refreshHome()
  if(radio)replan()
 }
 function signalScore(t){
@@ -1982,7 +2146,7 @@ function nameSave(e){
  if(panel==='saveeq'){S.custom.push({name,eq:S.eq.slice()});S.eqName=name}
  else{let p=S.custom[+panel.split(':')[1]];if(S.eqName===p.name)S.eqName=name;p.name=name}
  sheet('eq')
- }else{S.lists.push({name,ids:panel==='newadd'?[detail.id]:[]});close();renderMain();notify('Плейлист создан')}
+ }else{if(panel==='newadd')rememberTrack(detail);S.lists.push({name,ids:panel==='newadd'?[detail.id]:[]});close();renderMain();notify('Плейлист создан')}
  save()
 }
 function action(cmd){
@@ -2032,7 +2196,7 @@ function action(cmd){
   if(!catalogBusy)expandMusic(true)
   radio=true;pin=null;why=pick.reason;start(pick.t);break
  }
- case 'retry':close();start(cur,0,false,'direct');expand(true);break
+ case 'retry':close();start(cur,S.position||0,false,'direct');expand(true);break
  case 'alternate':{let x=nextAvailable(cur,true);if(x){close();start(x);expand(true)}else notify('Других треков нет');break}
  case 'pick':pickMusic();break
  case 'computer':if(localSet.length){if(musicMode==='local')nav('home');else changeSource('local')}else pickMusic();break
@@ -2071,9 +2235,9 @@ case 'vibe':catchVibe(t);break
   if(a==='finishSetup'&&S.artists.length<3)return notify('Выбери хотя бы трёх артистов')
   const profile=window.guapoTelegram?.profile
   if(profile)window.guapoTelegram.saveProfile({...profile,artists:S.artists.slice(),onboardingDone:true}).then(()=>{
-   window.guapoArtistSetupOpen=false;document.body.classList.remove('artistWelcome');nav('home');if(a==='finishSetup')loadPreferredArtists(S.artists);notify('Почерк настроен')
+   window.guapoArtistSetupOpen=false;document.body.classList.remove('artistWelcome');nav('home');loadPreferredArtists(S.artists);notify('Почерк настроен')
   })
-  else{window.guapoArtistSetupOpen=false;document.body.classList.remove('artistWelcome');nav('home');if(a==='finishSetup')loadPreferredArtists(S.artists)}
+  else{window.guapoArtistSetupOpen=false;document.body.classList.remove('artistWelcome');nav('home');loadPreferredArtists(S.artists)}
   break
  }
  case 'waveStart':waveStart();break
@@ -2115,12 +2279,12 @@ case 'vibe':catchVibe(t);break
  case 'return':goBack();break
  case 'albums':case 'history':case 'all':openCollection({name:{albums:'Подборки',history:'История',all:'Для тебя'}[a],gallery:a==='albums',radioResults:a==='all',ids:a==='history'?S.history.slice():waveList(songs.length,null,true).map(x=>x.t.id)});break
  case 'list':case 'album':openCollection(t?{name:t.album,ids:songs.filter(x=>x.album===t.album).map(x=>x.id)}:S.lists[n]);break
- case 'fav':{S.fav=fav(t)?S.fav.filter(id=>id!==k):[k,...S.fav];changeWave()
+ case 'fav':{rememberTrack(t);S.fav=fav(t)?S.fav.filter(id=>id!==k):[k,...S.fav];changeWave()
  if(collection?.favorites)collection.ids=S.fav.slice();if(tab==='lib')renderMain()
  if(tab==='search'&&!collection)search()
  document.querySelectorAll?.('[data-a="fav:'+k+'"]').forEach(b=>b.outerHTML=heart(t))
  if(panel)sheet(panel);break}
- case 'add':{let p=S.lists[n];p.ids=p.ids.includes(detail.id)?p.ids.filter(id=>id!==detail.id):[detail.id,...p.ids];changeWave();renderMain();sheet('more');break}
+ case 'add':{rememberTrack(detail);let p=S.lists[n];p.ids=p.ids.includes(detail.id)?p.ids.filter(id=>id!==detail.id):[detail.id,...p.ids];changeWave();renderMain();sheet('more');break}
  case 'confirm':S.lists.splice(n,1);close();changeWave();renderMain();break
  case 'mode':S.mode=k;replan();sheet('dj');renderMain();renderPlayer();break
  case 'auto':S.seconds=0;replan();sheet('dj');break
@@ -2187,6 +2351,7 @@ async function boot(){
  }catch{}
  musicMode='live'
  songs=[...initialTracks,...collectionSongs]
+ restoreTracks()
  cur=find(S.last)||songs[0];if(!find(S.last))S.position=0
  if(!Array.isArray(S.signals))S.signals=[]
  restoreBank()
