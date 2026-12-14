@@ -1310,13 +1310,9 @@ const artistChoices=[
 function artistFit(t){
  const picks=(S.artists||[]).map(id=>artistChoices.find(a=>a[0]===id)).filter(Boolean)
  if(!picks.length)return 0
- const artist=cleanKey(t.artist),title=cleanKey(t.title)
- for(const [,name] of picks){
-  const tokens=cleanKey(name).split(' ').filter(x=>x.length>2&&!['and','the'].includes(x))
-  if(tokens.length&&tokens.every(x=>artist.includes(x)))return 6.5
-  if(tokens.length&&tokens.every(x=>title.includes(x)))return 4.5
- }
- return picks.some(a=>a[2]===t.genre)?0.2:0
+ const artists=String(t.artist||'').split(/\s*(?:,|&|\bfeat\.?\b|\bft\.?\b)\s*/i).map(cleanKey).filter(Boolean)
+ for(const [,name] of picks)if(artists.includes(cleanKey(name)))return 6.5
+ return 0
 }
 function instrumentalCandidate(t){
  const title=cleanKey(t.title),tags=cleanKey(t.tags),meta=title+' '+tags
@@ -1544,11 +1540,11 @@ function waveList(count=9,from=null,ignoreBlocked=false){
 }
 function recommendations(){return waveList(9,null,true).map(x=>x.t)}
 function waveStart(){
- if(loading){close();expand(true);return}
- if(radio&&(d||stream||youtubeEmbeddedTrack)){close();if(!playing)toggle();expand(true);return}
+ if(loading)return
+ if(radio&&(d||stream||youtubeEmbeddedTrack)){close();if(!playing)toggle();return}
  blocked.clear();let winner=waveList(1)[0]
  if(!winner){if(musicMode==='live'&&(audiusCatalogBusy||catalogBusy||window.guapoPreferredArtistsBusy)){notify('Ищу подходящие песни в каталоге. Почерк включится, когда они загрузятся.');expandMusic();return}sheet(S.windowDays?'studio':'wave');notify(S.windowDays?'Все доступные треки уже звучали. Сократи период.':'В каталоге пока нет подходящих песен. Попробуй позже или выбери свои файлы.');return}
- radio=true;queue=[];pin=null;why=winner.reason;close();start(winner.t);expand(true)
+ radio=true;queue=[];pin=null;why=winner.reason;close();start(winner.t)
 }
 function wavePanel(){
  let styles=[...new Set(songs.map(t=>t.genre))],prefer=['Любимое','Баланс','Открытия']
@@ -1982,8 +1978,8 @@ function action(cmd){
  case 'discover':mode4='all';nav('search');action('style4:'+n);break
  case 'homeFeed':design?.setFeed(k);renderMain();$('main').scrollTop=0;break
  case 'feedGenre':design?.setGenre(n);renderMain();break
- case 'mixPlay':{const ids=design?.mixIds(k)||[];if(ids.length)startSet(valid(ids));else notify('В этой подборке пока нет треков');break}
- case 'catalogArtist':{const name=design?.artistQuery(n);if(name){nav('online');$('#aquery').value=name;getAudius(name)}break}
+ case 'mixPlay':{const ids=valid(design?.mixIds(k)||[]);if(ids.length){leaveWave();queue=ids.map(t=>t.id);blocked.clear();close();start(ids[0])}else notify('В этой подборке пока нет треков');break}
+ case 'catalogArtist':{const name=design?.artistQuery(n),artistKey=cleanKey(name||''),tracks=songs.filter(x=>x.origin==='Audius'&&String(x.artist||'').split(/\s*(?:,|&|\bfeat\.?\b|\bft\.?\b)\s*/i).map(cleanKey).includes(artistKey));if(tracks.length){leaveWave();queue=tracks.map(x=>x.id);blocked.clear();close();start(tracks[0])}else if(name){nav('online');$('#aquery').value=name;getAudius(name)}break}
  case 'hitOptions':if(shown[n])sheet('hitOptions',shown[n]);break
  case 'playResult':close();hit4(detail);break
  case 'saveResult':close();importMusic(detail);break
@@ -2085,7 +2081,7 @@ case 'vibe':catchVibe(t);break
  case 'prev':prev();break
  case 'close':close();break
  case 'dj':case 'mixer':case 'eq':case 'queue':case 'more':case 'new':case 'newadd':case 'saveeq':case 'rename':case 'deleteList':sheet(cmd.startsWith('more')?'more':cmd,t);break
- case 'track':close();if(collection){leaveWave();queue=collection.ids.slice();replan()}if(t===cur&&(d||stream||youtubeEmbeddedTrack)){if(!playing)toggle()}else {why='Твой выбор';start(t,t===cur?S.position:0,false,'direct')}expand(true);break
+ case 'track':close();if(collection){leaveWave();queue=collection.ids.slice();replan()}if(t===cur&&(d||stream||youtubeEmbeddedTrack)){if(!playing)toggle()}else {why='Твой выбор';start(t,t===cur?S.position:0,false,'direct')}break
  case 'set':{let pool=songs.filter(t=>!restricted(t));if(!pool.length){sheet('studio');return notify('Нет треков для нового сета')}startSet(pool.sort((a,b)=>Math.abs(target(0)-a.energy)-Math.abs(target(0)-b.energy)));break}
  case 'setlist':startSet(valid(collection.ids));break
  case 'genre':genre=[...new Set(songs.map(t=>t.genre))][n-1]||'';renderMain();break
