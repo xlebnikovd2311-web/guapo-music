@@ -1796,6 +1796,7 @@ function draw(){
 
 const range=(id,label,value,min,max,suffix='%')=>`<label class="spread">${label}<b id="${id}Value">${value?value+suffix:id==='seconds'?'Авто':'0'+suffix}</b></label><input aria-label="${label}" type="range" min="${min}" max="${max}" value="${value}" id="${id}">`
 let stemStatus='',stemJob=null
+function syncTelegramBack(){window.guapoTelegram?.backVisible(!!(panel||open||tab!=='home'))}
 function sheet(which,t){
  if(panel!==which)$('aside').scrollTop=0;panel=which;if(t)detail=t
  let title='',html='',a=detail
@@ -1838,19 +1839,19 @@ function sheet(which,t){
  title=which.startsWith('rename')?'Название пресета':which==='saveeq'?'Свой пресет':'Название плейлиста'
  html=`<form><input class="field" placeholder="Название" id="name" maxlength="36" required autocomplete="off"><button class="primary" type="submit">Сохранить</button></form>`
  }
- $('aside').innerHTML=`<div class="spread"><h2>${title}</h2>${btn('close','close','Закрыть','round')}</div>`+html;$('#veil').hidden=false;$('#name')?.focus()
+ $('aside').innerHTML=`<div class="spread"><h2>${title}</h2>${btn('close','close','Закрыть','round')}</div>`+html;$('#veil').hidden=false;syncTelegramBack();$('#name')?.focus()
 }
 function close(){
  if(panel==='native'||panel==='sound'||panel==='embed4'){clearTimeout(directTimer);direct=null;$('#nativePlayer')?.pause?.();$('aside').innerHTML='';direct=null}
- panel='';$('#veil').hidden=true
+ panel='';$('#veil').hidden=true;syncTelegramBack()
  }
 function update(){save();renderMain();renderPlayer()}
 function replan(){if(!other){resetPlan();if(playing)prepare()}save()}
-function nav(a){collection=null;tab=a;close();expand(false);renderMain();$('main').scrollTop=0;renderMini()
+function nav(a){collection=null;tab=a;close();expand(false);renderMain();$('main').scrollTop=0;renderMini();syncTelegramBack()
  if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)$('main').animate?.([{opacity:.55,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:225,easing:'ease-out'})}
 function expand(val){
  let was=open
- open=val;$('#full').classList.toggle('open',val)
+ open=val;$('#full').classList.toggle('open',val);syncTelegramBack()
  if(val){
   renderPlayer()
   if(!was){
@@ -1996,6 +1997,7 @@ document.addEventListener('submit',e=>{
  else if(e.target.id==='cloudLookup'){e.preventDefault();cloudLookup()}
  else nameSave(e)
  })
+window.addEventListener('guapo:back',()=>{if(panel)close();else if(open)expand(false);else if(tab!=='home')nav('home')})
 document.addEventListener('click',e=>{let b=e.target.closest('[data-a]');if(b)action(b.dataset.a);else if(e.target===$('#veil'))close()})
 document.addEventListener('input',e=>{
  let el=e.target,id=el.id,v=+el.value

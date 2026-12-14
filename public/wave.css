@@ -194,3 +194,8 @@ aside .row, #results .row{content-visibility:auto;contain-intrinsic-size:auto 62
 @media(prefers-reduced-motion:reduce){
  *,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+html.telegramApp{height:var(--tg-viewport-height,100dvh)}
+html.telegramApp body{height:var(--tg-viewport-height,100dvh);min-height:0;max-height:var(--tg-viewport-height,100dvh)}
+html.telegramApp main{height:calc(var(--tg-viewport-height,100dvh) - 66px - var(--top));min-height:0}
+html.telegramApp #full{height:var(--tg-viewport-height,100dvh);max-height:var(--tg-viewport-height,100dvh)}
+html.telegramApp footer{padding-bottom:calc(6px + max(var(--bottom),var(--tg-safe-area-inset-bottom,0px)))}

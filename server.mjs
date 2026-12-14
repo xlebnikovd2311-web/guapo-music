@@ -8,7 +8,7 @@ const env=process.env, port=Number(env.PORT)||4173
 const tracks=['Cold Funk','Chill Wave','Funkorama','Cut and Run','Killing Time','Hustle','Club Diver','Local Forecast','Wallpaper','EDM Detection Mode','The Complex']
 const config={guapo:4,archive:true,openverse:false,ccmixter:false,youtube:env.YTDLP_ENABLED==='1'||!!env.YOUTUBE_API_KEY,youtubeYtdlp:env.YTDLP_ENABLED==='1',soundcloud:!!(env.SOUNDCLOUD_CLIENT_ID&&env.SOUNDCLOUD_CLIENT_SECRET)}
 const types={'index.html':'text/html','manifest.webmanifest':'application/manifest+json','icon.svg':'image/svg+xml','sw.js':'text/javascript','stems.js':'text/javascript','catalog.json':'application/json','vocals.onnx':'application/octet-stream'}
-const waveAssets={'wave.css':'text/css','wave.js':'text/javascript','ribbon.webp':'image/webp','manrope.woff2':'font/woff2','manrope-OFL.txt':'text/plain'}
+const waveAssets={'wave.css':'text/css','wave.js':'text/javascript','telegram.js':'text/javascript','ribbon.webp':'image/webp','manrope.woff2':'font/woff2','manrope-OFL.txt':'text/plain'}
 let credential,refresh
 function curl(url,{headers={},range='',timeout=12000,maxBytes=3000000,body=null}={}){
  return new Promise((resolve,reject)=>{
@@ -223,9 +223,15 @@ export async function handle(req,res){
    const manifest=JSON.parse(await readFile(new URL('public/manifest.webmanifest',import.meta.url),'utf8'))
    return send(200,types['manifest.webmanifest'],JSON.stringify({...manifest,id:'/wave',start_url:'/wave'}))
   }
-  if(path==='/wave'){
+  if(path==='/app.webmanifest'){
+   const manifest=JSON.parse(await readFile(new URL('public/manifest.webmanifest',import.meta.url),'utf8'))
+   return send(200,types['manifest.webmanifest'],JSON.stringify({...manifest,id:'/app',start_url:'/app'}))
+  }
+  if(path==='/wave'||path==='/app'){
    const html=await readFile(new URL('public/index.html',import.meta.url),'utf8')
-   return send(200,'text/html',html.replace('manifest.webmanifest','wave.webmanifest').replace('</head>',`<link rel="preload" as="font" type="font/woff2" crossorigin href="/manrope.woff2">
+   let page=html.replace('manifest.webmanifest',path==='/app'?'app.webmanifest':'wave.webmanifest')
+   if(path==='/app')page=page.replace('</head>','<script src="https://telegram.org/js/telegram-web-app.js"></script><script src="/telegram.js"></script></head>')
+   return send(200,'text/html',page.replace('</head>',`<link rel="preload" as="font" type="font/woff2" crossorigin href="/manrope.woff2">
     <link rel="preload" as="image" href="/ribbon.webp">
     <link rel="stylesheet" href="/wave.css"><script src="/wave.js"></script></head>`))
   }
